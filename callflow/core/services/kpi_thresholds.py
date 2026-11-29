@@ -293,26 +293,20 @@ class KPIThresholds:
 
 
 
+    # Viavi (ClickHouse schema). Fallback only: the live rules are read from the
+    # "TX" sheet of data/thresholds.xlsx (services/threshold_sheet.py); these
+    # mirror that sheet and are used only if it cannot be read.
     VIAVI_THRESHOLD = {
-        'AVG_FD_MS': [
-            {'type': 'deviation', 'value': 20, 'operator': '>'},
-        ],
-        'AVG_FDV_MS': [
-            {'type': 'deviation', 'value': 20, 'operator': '>'},
-        ],
-        'ONEW_FLR_AZ': [
-            {'type': 'threshold', 'value': 1, 'operator': '>'},
-        ],
-        'ONEW_FLR_ZA': [
-            {'type': 'threshold', 'value': 1, 'operator': '>'},
-        ],
+        'sig_fd_ms':  [{'type': 'deviation', 'value': 20, 'operator': '>'}],
+        'sig_fdv_ms': [{'type': 'deviation', 'value': 20, 'operator': '>'}],
+        'sig_flr_dl': [{'type': 'threshold', 'value': 1, 'operator': '>'}],
+        'sig_flr_ul': [{'type': 'threshold', 'value': 1, 'operator': '>'}],
+        'be_fd_ms':   [{'type': 'deviation', 'value': 20, 'operator': '>'}],
+        'be_fdv_ms':  [{'type': 'deviation', 'value': 20, 'operator': '>'}],
+        'be_flr_dl':  [{'type': 'threshold', 'value': 1, 'operator': '>'}],
+        'be_flr_ul':  [{'type': 'threshold', 'value': 1, 'operator': '>'}],
+    }
 
-        }
-    
-
-    
-
-    
     @classmethod
     def get_thresholds_for_system(cls, system_name: str) -> Dict[str, List[Dict]]:
         """Get all thresholds for a specific node"""

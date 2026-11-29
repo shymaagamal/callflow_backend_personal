@@ -10,6 +10,12 @@ scheduler:
        counts)              └─> remedy_retrieval ────> remedy_analysis
     splunk_retrieval ──┐
     smartcare ─────────┴─────────────────────────────> splunk_analysis
+    voice_retrieval (ENIQ) ──────────────────────────> voice_analysis
+
+Categories with thresholds in data/thresholds.xlsx: Viavi (sheet "TX",
+viavi_* tasks, Viavi ClickHouse) and Voice (sheet "Voice", voice_* tasks,
+ENIQ). Voice runs for Voice complaints (settings.VOICE_COMPLAINT_TYPES); for
+other complaint types its tasks finish at once with state NOT_APPLICABLE.
 
 Key properties this buys us (contrast with today's Smartcare-first flow):
   * retrieval for NPP/Viavi/Remedy/Splunk no longer waits for Smartcare;
@@ -56,6 +62,7 @@ from .analyzers import NppAnalyzer
 from .analyzers import ViaviAnalyzer
 from .analyzers import RemedyAnalyzer
 from .analyzers import SplunkAnalyzer
+from .analyzers import VoiceAnalyzer
 from .analyzers._pandas import npp_series_provider
 
 logger = logging.getLogger(__name__)
@@ -75,6 +82,8 @@ T_NPP_AN = "npp_analysis"
 T_VIAVI_AN = "viavi_analysis"
 T_REMEDY_AN = "remedy_analysis"
 T_SPLUNK_AN = "splunk_analysis"
+T_VOICE_GET = "voice_retrieval"
+T_VOICE_AN = "voice_analysis"
 
 
 # Maps each scheduler task to (system, phase) so consumers can roll task-level
@@ -91,11 +100,14 @@ TASK_SYSTEM = {
     T_REMEDY_AN: ("remedy", "analysis"),
     T_SPLUNK_GET: ("splunk", "retrieval"),
     T_SPLUNK_AN: ("splunk", "analysis"),
+    T_VOICE_GET: ("voice", "retrieval"),
+    T_VOICE_AN: ("voice", "analysis"),
 }
 
 # Systems reported to the frontend, in display order.
-REPORTED_SYSTEMS = ["trino", "smartcare", "npp", "splunk", "viavi", "remedy"]
+REPORTED_SYSTEMS = ["trino", "smartcare", "npp", "splunk", "viavi", "remedy", "voice"]
 # Systems whose analysis defines COMPLETED/PARTIAL_SUCCESS/FAILED (section 22).
+# Voice is reported on its own and does not change the overall status.
 ANALYSIS_SYSTEMS = ["npp", "splunk", "viavi", "remedy"]
 # Systems that produce an RCA file.
 FILE_SYSTEMS = ["trino", "smartcare", "npp", "splunk", "viavi", "remedy"]
@@ -118,6 +130,8 @@ TASK_DEPS = {
     T_VIAVI_AN: [T_VIAVI_GET],
     T_REMEDY_AN: [T_REMEDY_GET],
     T_SPLUNK_AN: [T_SPLUNK_GET, T_SMARTCARE],
+    T_VOICE_GET: [],
+    T_VOICE_AN: [T_VOICE_GET],
 }
 
 # Per-system task groups, for rolling up status.
@@ -128,6 +142,7 @@ SYSTEM_TASKS = {
     "splunk": [T_SPLUNK_GET, T_SPLUNK_AN],
     "viavi": [T_VIAVI_GET, T_VIAVI_AN],
     "remedy": [T_REMEDY_GET, T_REMEDY_AN],
+    "voice": [T_VOICE_GET, T_VOICE_AN],
 }
 
 
@@ -145,6 +160,9 @@ class DataSources:
     analyze_viavi: Callable[[Any, Any, Dict[str, Any]], Any]
     analyze_remedy: Callable[[Any, Any, Dict[str, Any]], Any]
     analyze_splunk: Callable[[Any, Any, Dict[str, Any]], Any]
+    # Voice category (ENIQ). Optional: without them the plan has no voice tasks.
+    retrieve_voice: Optional[Callable[[Dict[str, Any]], Any]] = None
+    analyze_voice: Optional[Callable[[Any, Any, Dict[str, Any]], Any]] = None
 
 
 # Frontend-facing per-system states (section 6 -- kept minimal & truthful).
@@ -181,7 +199,7 @@ def _rollup_system(system: str, task_status: Dict[str, str]) -> str:
             return SYS_PROCESSING
         return SYS_PENDING
 
-    # npp / splunk / viavi / remedy: retrieval + analysis
+    # npp / splunk / viavi / remedy / voice: retrieval + analysis
     retrieval, analysis = tasks[0], tasks[1]
     r = task_status.get(retrieval, "PENDING")
     a = task_status.get(analysis, "PENDING")
@@ -230,7 +248,7 @@ def build_callflow_plan(sources: DataSources, timeouts: Optional[Timeouts] = Non
     """Return the CallFlow task DAG (does not execute it)."""
     to = timeouts or Timeouts()
 
-    return [
+    plan = [
         # ---- Retrieval layer: gated only on real data inputs, NOT Smartcare ----
         Task(T_TRINO, lambda ctx, d: sources.get_cells(ctx),
              deps=[], timeout=to.trino, label="Trino cell-name retrieval"),
@@ -278,6 +296,18 @@ def build_callflow_plan(sources: DataSources, timeouts: Optional[Timeouts] = Non
              deps=[T_SPLUNK_GET, T_SMARTCARE], timeout=to.analysis, label="Splunk analysis"),
     ]
 
+    # Voice category: ENIQ counters -> Voice KPIs -> Voice thresholds. No
+    # dependency on Trino/Smartcare (ENIQ KPIs are per core voice node).
+    if sources.retrieve_voice is not None and sources.analyze_voice is not None:
+        plan += [
+            Task(T_VOICE_GET, lambda ctx, d: sources.retrieve_voice(ctx),
+                 deps=[], timeout=to.retrieval, label="Voice (ENIQ) data retrieval"),
+            Task(T_VOICE_AN,
+                 lambda ctx, d: sources.analyze_voice(d[T_VOICE_GET], None, ctx),
+                 deps=[T_VOICE_GET], timeout=to.analysis, label="Voice analysis"),
+        ]
+    return plan
+
 
 def run_callflow_analysis(
     context: Dict[str, Any],
@@ -317,7 +347,7 @@ def run_callflow_analysis(
             "duration_seconds": oc.duration,
         }
 
-    return {
+    out = {
         "npp": payload(T_NPP_AN),
         "viavi": payload(T_VIAVI_AN),
         "remedy": payload(T_REMEDY_AN),
@@ -333,6 +363,9 @@ def run_callflow_analysis(
             },
         },
     }
+    if T_VOICE_AN in result.outcomes:
+        out["voice"] = payload(T_VOICE_AN)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -472,11 +505,14 @@ def default_sources() -> DataSources:
         conn = viaviConnection(ctx.get("log_path", ""))
         if not conn:
             raise RuntimeError("Viavi database connection failed")
-        return viaviQueries(
-            conn, ctx["window"]["formatted_startDate"],
-            ctx["window"]["formatted_endDate"], sites,
-            ctx.get("log_path", ""), ctx.get("ts", ""),
-        )
+        try:
+            return viaviQueries(
+                conn, ctx["window"]["formatted_startDate"],
+                ctx["window"]["formatted_endDate"], sites,
+                ctx.get("log_path", ""), ctx.get("ts", ""),
+            )
+        finally:
+            conn.close()
 
     def retrieve_remedy(sites, ctx):
      
@@ -528,6 +564,12 @@ def default_sources() -> DataSources:
     def analyze_splunk(splunk_raw, smartcare, ctx):
         return SplunkAnalyzer().analyze(splunk_raw, smartcare, ctx)
 
+    def retrieve_voice(ctx):
+        return retrieve_voice_eniq(ctx)
+
+    def analyze_voice(voice_raw, smartcare, ctx):
+        return VoiceAnalyzer(log=ctx.get("request_logger")).analyze(voice_raw, smartcare, ctx)
+
     return DataSources(
         get_cells=get_cells,
         fetch_smartcare=fetch_smartcare,
@@ -540,7 +582,48 @@ def default_sources() -> DataSources:
         analyze_viavi=analyze_viavi,
         analyze_remedy=analyze_remedy,
         analyze_splunk=analyze_splunk,
+        retrieve_voice=retrieve_voice,
+        analyze_voice=analyze_voice,
     )
+
+
+def is_voice_complaint(complain_type) -> bool:
+    allowed = getattr(settings, "VOICE_COMPLAINT_TYPES", ("voice",))
+    return str(complain_type or "").strip().lower() in {str(a).lower() for a in allowed}
+
+
+def retrieve_voice_eniq(ctx):
+    """
+    ENIQ counters for the Voice category: every Voice KPI query, one ENIQ round
+    for both windows (complaint window and the same window one day earlier),
+    split again by VoiceAnalyzer. Non-Voice complaints skip ENIQ entirely.
+    """
+    if not is_voice_complaint(ctx.get("complain_type")):
+        return {"applicable": False}
+    # Lazy: the ENIQ runner lives with the existing ENIQ endpoint (JPype/jaydebeapi).
+    from ..views.Voice_KPI_Eniq import run_eniq_queries
+    from ..constants.voice_kpis_Eniq_Formulas import VOICE_KPI_SPECS
+    from ..constants.voice_kpis_Eniq_Queries import render_query
+    from ..services.eniq_voice_kpi_service import required_queries
+
+    qtr = ctx["query_time_range"]
+    windows = {
+        "current": (qtr["current_start"], qtr["current_end"]),
+        "baseline": (qtr["prev_start_1day"], qtr["prev_end_1day"]),
+    }
+    names = required_queries(VOICE_KPI_SPECS)
+    sql = {n: render_query(n, windows=list(windows.values())) for n in names}
+    base = ctx.get("base_output_dir") or getattr(settings, "OUTPUT_DIR", ".")
+    out_dir = os.path.join(str(base), "VOICE", str(ctx.get("request_id") or ctx.get("ts") or "request"))
+    os.makedirs(out_dir, exist_ok=True)
+    workers = int(getattr(settings, "ENIQ_VOICE_WORKERS", 4))
+    ordered, frames, errors, meta = run_eniq_queries(sql, workers, out_dir)
+    for q in ordered:
+        q.pop("_df", None)
+    if not frames:
+        raise RuntimeError(f"Every ENIQ Voice query failed: {next(iter(errors.values()), 'no result')}")
+    return {"applicable": True, "frames": frames, "errors": errors, "queries": ordered,
+            "meta": meta, "windows": windows, "out_dir": out_dir}
 
 
 def _smartcare_processed(smartcare):

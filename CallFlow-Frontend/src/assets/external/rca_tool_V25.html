@@ -1428,7 +1428,9 @@ const Config = {
     },
     
     // TX specific KPIs
-    TX_KPIS: ['AVG_FD_MS', 'AVG_FDV_MS', 'ONEW_FLR_AZ', 'ONEW_FLR_ZA'],
+    // Viavi (ClickHouse, 15-min per site): BE + signaling delay / jitter / loss.
+    TX_KPIS: ['be_fd_ms', 'be_fdv_ms', 'be_flr_dl', 'be_flr_ul',
+              'sig_fd_ms', 'sig_fdv_ms', 'sig_flr_dl', 'sig_flr_ul'],
     
     // Sheet name to node type mapping
     SHEET_TO_NODE_TYPE: {
@@ -1579,10 +1581,14 @@ const Config = {
             'Abnormal_Rel_VoLTE_Calls': { operator: '>', value: 1, devDev: 'rise', devPct: 20, severity: 'ANOMALY' }
         },
         'TX': {
-            'ONEW_FLR_AZ': { operator: '>', value: 1, severity: 'CRITICAL' },
-            'ONEW_FLR_ZA': { operator: '>', value: 1, severity: 'CRITICAL' },
-            'AVG_FD_MS': { useDeviation: true, value: 20, severity: 'ANOMALY' },
-            'AVG_FDV_MS': { useDeviation: true, value: 20, severity: 'ANOMALY' }
+            'be_flr_dl':  { operator: '>', value: 1, severity: 'CRITICAL' },
+            'be_flr_ul':  { operator: '>', value: 1, severity: 'CRITICAL' },
+            'sig_flr_dl': { operator: '>', value: 1, severity: 'CRITICAL' },
+            'sig_flr_ul': { operator: '>', value: 1, severity: 'CRITICAL' },
+            'be_fd_ms':   { devDev: 'rise', devPct: 20, severity: 'CRITICAL' },
+            'be_fdv_ms':  { devDev: 'rise', devPct: 20, severity: 'CRITICAL' },
+            'sig_fd_ms':  { devDev: 'rise', devPct: 20, severity: 'CRITICAL' },
+            'sig_fdv_ms': { devDev: 'rise', devPct: 20, severity: 'CRITICAL' }
         }
     },
     

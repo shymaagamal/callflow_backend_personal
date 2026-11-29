@@ -2,8 +2,11 @@
 Voice KPI queries executed against ENIQ (Sybase IQ) by
 callflow.core.views.Voice_KPI_Eniq.SybaseQueryView.
 
-Each query is a template with one placeholder, {hours}: the look-back window
-(DATETIME_ID >= now - hours). The view formats it with a validated int.
+Each query is a template with two placeholders, {start_date} and {end_date}:
+the time range DATETIME_ID >= start_date AND DATETIME_ID < end_date
+('YYYY-MM-DD HH:MM:SS', ENIQ local time). Do not .format() a template
+directly: use render_query() below, which validates both values (they are
+pasted into the SQL) and also builds the multi-window form.
 
 Source: the updated queries in Eniq/Eniq_Queries/ (key = file name without
 .txt). Their SELECT lists are copied unchanged, so the column labels ENIQ
@@ -17,7 +20,7 @@ Fixes applied while moving them here (the SELECT lists are not touched):
     the table for 3 of the 4 PRCs (AND binds before OR) and had a stray ")";
     now "AND MOID IN (...)"
   - tables qualified with the dcpublic schema, as in the previous version
-  - the hard-coded 1-hour window replaced by {hours}
+  - the hard-coded 1-hour window replaced by a {start_date} - {end_date} range
 """
 BGF_Packerloss_IL= """SELECT
    D1."BgfNetwork" AS "BGFNETWORK",
@@ -28,7 +31,7 @@ BGF_Packerloss_IL= """SELECT
 FROM
    dcpublic.DC_E_MRS_BGF_BGFREALM_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 CSSR_CDR_THROTTLING_IL= """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -45,7 +48,7 @@ CSSR_CDR_THROTTLING_IL= """SELECT
 FROM
    dcpublic.DC_E_IMSSBG_SIP_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""  
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""  
 
 DSC_ERROR_IL="""SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -150,7 +153,7 @@ DSC_ERROR_IL="""SELECT
 FROM
    dcpublic.DC_E_DSC_DSCREMOTEPEER_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 
 DSC_Throttling_IL= """SELECT
@@ -167,7 +170,7 @@ DSC_Throttling_IL= """SELECT
 FROM
    dcpublic.DC_E_DSC_PEERGRP_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 
 
@@ -187,7 +190,7 @@ IPSTP_PRC_THROTTLING_IL="""SELECT
 FROM
    dcpublic.DC_E_CNAXE_C7SCPOLRES_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'
    AND D1."MOID" IN ('PRC600-', 'PRC601-', 'PRC575-', 'PRC578-')"""
 
 MGW_CPU_IL = """SELECT
@@ -203,7 +206,7 @@ MGW_CPU_IL = """SELECT
 FROM
    dcpublic.DC_E_MGW_PLUGINUNIT_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 MGW_LU_IL= """SELECT
    D1."CSFB_NFEXPPAGCSFB" AS "CSFBNFEXPPAGCSFB",
@@ -236,7 +239,7 @@ MGW_LU_IL= """SELECT
 FROM
    dcpublic.DC_E_CNAXE_SGCSFB_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 MGW_LU_UPD_IL = """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -259,7 +262,7 @@ MGW_LU_UPD_IL = """SELECT
 FROM
    dcpublic.DC_E_CNAXE_LOCAREAST_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 MGW_NBREJ_IL = """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -275,7 +278,7 @@ MGW_NBREJ_IL = """SELECT
 FROM
    dcpublic.DC_E_MGW_VMGW_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 MGW_PKTLOSS_IL="""SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -290,7 +293,7 @@ MGW_PKTLOSS_IL="""SELECT
 FROM
    dcpublic.DC_E_MGW_REMOTESITE_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 MSC_USERS_IL ="""SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
    D1."ELEM" AS "ELEM",
@@ -299,7 +302,7 @@ MSC_USERS_IL ="""SELECT
 FROM
    dcpublic.DC_E_CNAXE_MMESTAT_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 MSCBC_CPU_IL= """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -310,7 +313,7 @@ MSCBC_CPU_IL= """SELECT
 FROM
    dcpublic.DC_E_CMN_STS_TOT_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SAE_MSC_IL= """SELECT
    D1."BLOCK" AS "BLOCK",
@@ -344,7 +347,7 @@ SAE_MSC_IL= """SELECT
 FROM
    dcpublic.DC_E_CNAXE_SAE_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SAPC_RX_GX_IL = """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -381,7 +384,7 @@ SAPC_RX_GX_IL = """SELECT
 FROM
    dcpublic.DC_E_SAPC_SAPC_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SBG_CPU_IL= """SELECT
    D1."BLADESYSTEMID" AS "BLADESYSTEMID",
@@ -397,7 +400,7 @@ SBG_CPU_IL= """SELECT
 FROM
    dcpublic.DC_E_IMSSBG_OSPROCESSINGUNIT_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SBG_CPUUsage_IL="""SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -412,7 +415,7 @@ SBG_CPUUsage_IL="""SELECT
 FROM
    dcpublic.DC_E_IMSSBG_VIRTUAL_RESUTIL_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SBG_IntialReG_IL = """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -425,7 +428,7 @@ SBG_IntialReG_IL = """SELECT
 FROM
    dcpublic.DC_E_IMSSBG_PROXYREGISTRAR_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SBG_SIP_SRVCC_IL= """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -437,7 +440,7 @@ SBG_SIP_SRVCC_IL= """SELECT
 FROM
    dcpublic.DC_E_IMSSBG_SIP_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 SBG_Users_IL= """SELECT
    D1."DATETIME_ID" AS "DATETIMEID",
@@ -447,7 +450,7 @@ SBG_Users_IL= """SELECT
 FROM
    dcpublic.DC_E_IMSSBG_SGC_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 
 Traffic_MSC_IL =  """SELECT
@@ -467,7 +470,7 @@ Traffic_MSC_IL =  """SELECT
 FROM
    dcpublic.DC_E_CNAXE_TRUNKROUTE_RAW D1
 WHERE
-   D1."DATETIME_ID" >= dateadd(hour, -{hours}, getdate())"""
+   D1."DATETIME_ID" >= '{start_date}' AND D1."DATETIME_ID" < '{end_date}'"""
 
 
 VOICE_KPI_ENIQ_QUERIES = {
@@ -493,3 +496,61 @@ VOICE_KPI_ENIQ_QUERIES = {
     "Traffic_MSC_IL": Traffic_MSC_IL,
 
 }
+
+
+# ---------------------------------------------------------------------------
+# Rendering: every template filters on exactly RANGE_PREDICATE.
+# ---------------------------------------------------------------------------
+import datetime as _dt
+
+RANGE_PREDICATE = "D1.\"DATETIME_ID\" >= '{start_date}' AND D1.\"DATETIME_ID\" < '{end_date}'"
+
+_TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d")
+
+
+def parse_eniq_time(value):
+    """datetime / pandas Timestamp / 'YYYY-MM-DD[ HH:MM[:SS]]' (or ISO 'T') -> naive datetime."""
+    if isinstance(value, _dt.datetime):
+        if value.tzinfo is not None:
+            raise ValueError(f"ENIQ times are local and naive, got an aware datetime: {value!r}")
+        return value.replace(microsecond=0)
+    text = str(value or "").strip()
+    for fmt in _TIME_FORMATS:
+        try:
+            return _dt.datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    raise ValueError(f"Invalid date/time {value!r}: use YYYY-MM-DD HH:MM[:SS]")
+
+
+def _fmt(value):
+    return parse_eniq_time(value).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _checked(start_date, end_date):
+    start, end = parse_eniq_time(start_date), parse_eniq_time(end_date)
+    if end <= start:
+        raise ValueError(f"end_date ({end}) must be after start_date ({start})")
+    return start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def render_query(name, start_date=None, end_date=None, *, windows=None):
+    """
+    SQL of one ENIQ query.
+        start_date, end_date  DATETIME_ID in [start_date, end_date)
+        windows               [(start, end), ...] several such ranges, OR-ed
+                              (used to fetch the complaint window and its
+                              baseline in one round trip)
+    Times: datetime or 'YYYY-MM-DD HH:MM[:SS]', ENIQ local time.
+    """
+    template = VOICE_KPI_ENIQ_QUERIES[name]
+    if template.count(RANGE_PREDICATE) != 1:
+        raise ValueError(f"{name}: time predicate not found once in the query template")
+    if windows:
+        parts = [RANGE_PREDICATE.format(start_date=s, end_date=e)
+                 for s, e in (_checked(*w) for w in windows)]
+        return template.replace(RANGE_PREDICATE, "(" + " OR ".join(f"({p})" for p in parts) + ")")
+    if start_date is None or end_date is None:
+        raise ValueError("start_date and end_date are required")
+    start, end = _checked(start_date, end_date)
+    return template.format(start_date=start, end_date=end)

@@ -23,9 +23,10 @@ from .splunk_analyzer import SplunkAnalyzer
 from .viavi_analyzer import ViaviAnalyzer
 from .remedy_analyzer import RemedyAnalyzer
 from .smartcare_analyzer import SmartcareAnalyzer
+from .voice_analyzer import VoiceAnalyzer
 
 __all__ = [
     "build_result", "failed_result", "SUCCESS", "FAILED",
     "NppAnalyzer", "SplunkAnalyzer", "ViaviAnalyzer",
-    "RemedyAnalyzer", "SmartcareAnalyzer",
+    "RemedyAnalyzer", "SmartcareAnalyzer", "VoiceAnalyzer",
 ]

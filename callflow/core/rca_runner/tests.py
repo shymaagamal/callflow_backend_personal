@@ -57,6 +57,25 @@ MSISDNS = [f"10{i:08d}" for i in range(1, 7)]
 
 
 # ---------------------------------------------------------------- fake data --
+
+def _viavi_rows(site, times, **overrides):
+    """Healthy rows in the Viavi ClickHouse schema (as viaviQueries returns them)."""
+    import pandas as pd
+    from datetime import timedelta
+    from callflow.core.services.viavi_service import normalize_viavi_frame
+    rows = []
+    for t in times:
+        t = pd.Timestamp(t)
+        row = {"ts_start": t, "ts_end": t + timedelta(minutes=15), "site_id": site,
+               "mtx": "MTX1", "region": "Delta", "hub_id": "HUB1", "hub": "HUB1",
+               "be_fd_ms": 4.0, "be_fdv_ms": 0.5, "be_flr_dl": 0.0, "be_flr_ul": 0.0,
+               "sig_fd_ms": 4.0, "sig_fdv_ms": 0.5, "sig_flr_dl": 0.0, "sig_flr_ul": 0.0,
+               "n_valid": 3, "tier": 0, "status": "Total Clean", "worst_kpi": "",
+               "inserted_at": t + timedelta(minutes=20)}
+        row.update(overrides)
+        rows.append(row)
+    return normalize_viavi_frame(pd.DataFrame(rows))
+
 def _times(freq):
     """Rows over the query span the services use: complaint day and the day before."""
     return list(pd.date_range("2026-10-09 10:00", "2026-10-09 17:00", freq=freq)) + \
@@ -119,11 +138,9 @@ def fake_sources(bad_cell="L18_LU4820_04", fail=(), empty=False, marker=0):
         if "viavi" in fail:
             raise RuntimeError("Viavi connection failed (test)")
         if empty or not sites:
-            return pd.DataFrame(columns=["PERIOD_TIMESTAMP", "FLWID", "AVG_FD_MS", "AVG_FDV_MS",
-                                         "ONEW_FLR_AZ", "ONEW_FLR_ZA"])
-        rows = [{"PERIOD_TIMESTAMP": t, "FLWID": f"MW_{sites[0]}_HUB1", "AVG_FD_MS": 4.0,
-                 "AVG_FDV_MS": 0.5, "ONEW_FLR_AZ": 0.0, "ONEW_FLR_ZA": 0.0} for t in _times("15min")]
-        return pd.DataFrame(rows)
+            from callflow.core.services.viavi_service import empty_viavi_frame
+            return empty_viavi_frame()
+        return _viavi_rows(sites[0], _times("15min"))
 
     def retrieve_remedy(sites, ctx):
         if "remedy" in fail:

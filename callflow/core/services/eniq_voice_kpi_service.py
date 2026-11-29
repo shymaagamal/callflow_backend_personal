@@ -365,3 +365,147 @@ def build_query_outputs(blocks, level="node"):
         b.pop("_frame", None)
         b.pop("_keys", None)
     return tables, frames
+
+
+# ---------------------------------------------------------------------------
+# Voice category: Voice thresholds of the thresholds file on the ENIQ KPIs.
+# ---------------------------------------------------------------------------
+VOICE_CATEGORY = "Voice"
+
+
+def _layout_header(query, source):
+    for header, src in QUERY_OUTPUTS.get(query) or []:
+        if src == source:
+            return header
+    return None
+
+
+def _time_header(query):
+    for header, src in QUERY_OUTPUTS.get(query) or []:
+        if src == "datetime" or "DATETIME" in src.upper():
+            return header
+    return None
+
+
+def _norm(text):
+    return " ".join(str(text or "").split()).lower()
+
+
+def resolve_threshold_column(query, kpi_name, columns=None):
+    """
+    Output column (green header of the query's table) a Voice sheet row refers to:
+        1. the header itself ("SBG CFR", "PMPROCESSORLOAD ", "MSC_Total_LU SR" ...)
+        2. a KPI spec name of the query ("MGW_CPU" -> PMPROCESSORLOAD)
+        3. the longest KPI header contained in the sheet name
+           ("BGF Packetloss %" -> "Packetloss %")
+    """
+    layout = [(h, src) for h, src in (QUERY_OUTPUTS.get(query) or []) if src.startswith("kpi:")]
+    if columns is not None:
+        layout = [(h, src) for h, src in layout if h in columns] or layout
+    want = _norm(kpi_name)
+    for header, _src in layout:
+        if _norm(header) == want:
+            return header
+    for header, src in layout:
+        if _norm(src[4:]) == want:
+            return header
+    contained = [h for h, _ in layout if _norm(h) and _norm(h) in want]
+    return max(contained, key=len) if contained else None
+
+
+def voice_threshold_rules():
+    """Voice sheet rows mapped to (query, output column)."""
+    from .threshold_sheet import category_rules, VOICE
+    out = []
+    for r in category_rules(VOICE):
+        query = (r.get("filename") or "")
+        query = query[:-4] if query.upper().endswith("_KPI") else query
+        out.append({
+            **r,
+            "query": query if query in QUERY_OUTPUTS else None,
+            "column": resolve_threshold_column(query, r["kpi"]) if query in QUERY_OUTPUTS else None,
+        })
+    return out
+
+
+def _node_means(df, query, column):
+    """{node: mean of the column over the window's periods} (NULL periods left out)."""
+    node_col = _layout_header(query, "node")
+    if df is None or df.empty or node_col not in df.columns or column not in df.columns:
+        return {}
+    values = pd.to_numeric(df[column], errors="coerce")
+    frame = pd.DataFrame({"node": df[node_col], "v": values}).dropna(subset=["v"])
+    if frame.empty:
+        return {}
+    return {node: float(v) for node, v in frame.groupby("node", sort=True)["v"].mean().items()}
+
+
+def evaluate_voice_thresholds(current_frames, baseline_frames=None, analyzer=None):
+    """
+    Apply the Voice thresholds to node-level KPI tables.
+
+    current_frames / baseline_frames: {query: DataFrame} as returned by
+    build_query_outputs(level="node") for the complaint window and the baseline
+    window. Per node, the KPI value of a window is the mean of its 15-minute
+    values (the same aggregation the RCA tool and the Viavi/NPP checks use),
+    and the rule is evaluated with the shared RCA rule engine.
+
+    Returns {category, rules, results, abnormal, nodes_evaluated, nodes_affected}.
+    """
+    from .kpi_analyzer import KPIAnalyzer
+    analyzer = analyzer or KPIAnalyzer()
+    baseline_frames = baseline_frames or {}
+    rules_out, results = [], []
+    for r in voice_threshold_rules():
+        entry = {"kpi": r["kpi"], "display_name": r["display_name"], "threshold": r["text"],
+                 "query": r["query"], "column": r["column"]}
+        if not r["rule"]:
+            entry.update(status="UNSUPPORTED_RULE", nodes_evaluated=0, nodes_abnormal=0)
+            rules_out.append(entry)
+            continue
+        if not r["query"] or not r["column"]:
+            entry.update(status="NO_KPI_MAPPING", nodes_evaluated=0, nodes_abnormal=0)
+            logger.warning("[VOICE] threshold row %r (%s) maps to no ENIQ KPI", r["kpi"], r.get("filename"))
+            rules_out.append(entry)
+            continue
+        cur = _node_means(current_frames.get(r["query"]), r["query"], r["column"])
+        base = _node_means(baseline_frames.get(r["query"]), r["query"], r["column"])
+        if not cur:
+            entry.update(status="NO_DATA", nodes_evaluated=0, nodes_abnormal=0)
+            rules_out.append(entry)
+            continue
+        abnormal_n = 0
+        for node, value in cur.items():
+            prev = base.get(node)
+            exceeded, details, insight = analyzer._check_thresholds(
+                value, prev if prev is not None else 0.0, r["rule"], r["column"])
+            abnormal_n += int(bool(exceeded))
+            results.append({
+                "category": VOICE_CATEGORY,
+                "query": r["query"],
+                "kpi": r["column"],
+                "display_name": r["display_name"],
+                "node": node,
+                "current_value": _clean_value(value),
+                "previous_value": _clean_value(prev),
+                "deviation_pct": insight.get("deviation_pct") if prev is not None else None,
+                "severity": insight.get("severity"),
+                "threshold": r["text"],
+                "abnormal": bool(exceeded),
+                "reason": insight.get("reason"),
+                "message": (f"{r['display_name']} on {node}: {_clean_value(value)} "
+                            f"(baseline {_clean_value(prev)}) breaches '{r['text']}'"
+                            if exceeded else insight.get("message")),
+            })
+        entry.update(status="EVALUATED", nodes_evaluated=len(cur), nodes_abnormal=abnormal_n)
+        rules_out.append(entry)
+
+    abnormal = [row for row in results if row["abnormal"]]
+    return {
+        "category": VOICE_CATEGORY,
+        "rules": rules_out,
+        "results": results,
+        "abnormal": abnormal,
+        "nodes_evaluated": len({(row["query"], row["node"]) for row in results}),
+        "nodes_affected": len({row["node"] for row in abnormal}),
+    }

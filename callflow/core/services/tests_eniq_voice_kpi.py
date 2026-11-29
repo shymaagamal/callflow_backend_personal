@@ -32,7 +32,7 @@ from rest_framework.test import APIRequestFactory
 from ..constants.voice_kpis_Eniq_Formulas import (
     DATETIME_COLUMNS, QUERY_OUTPUTS, VOICE_KPI_SPECS, VOICE_KPI_SPECS_BY_NAME,
 )
-from ..constants.voice_kpis_Eniq_Queries import VOICE_KPI_ENIQ_QUERIES
+from ..constants.voice_kpis_Eniq_Queries import VOICE_KPI_ENIQ_QUERIES, render_query
 from . import eniq_voice_kpi_service as svc
 
 ENIQ_DIR = Path(settings.BASE_DIR) / "Eniq"
@@ -78,11 +78,14 @@ class CounterMappingTests(SimpleTestCase):
         self._assert_resolves(labels, "Eniq/Eniq_Queries")
 
     def test_queries_are_well_formed(self):
-        for name, sql in VOICE_KPI_ENIQ_QUERIES.items():
-            text = sql.format(hours=3)
+        for name in VOICE_KPI_ENIQ_QUERIES:
+            text = render_query(name, "2026-10-27 13:00", "2026-10-27 16:00")
             with self.subTest(query=name):
                 self.assertEqual(text.count("("), text.count(")"))
-                self.assertIn("dateadd(hour, -3, getdate())", text)
+                self.assertIn("D1.\"DATETIME_ID\" >= '2026-10-27 13:00:00' "
+                              "AND D1.\"DATETIME_ID\" < '2026-10-27 16:00:00'", text)
+                self.assertNotIn("getdate", text)
+                self.assertNotIn("{", text)
         ipstp = VOICE_KPI_ENIQ_QUERIES["IPSTP_PRC_THROTTLING_IL"]
         self.assertNotIn(" OR ", ipstp)
         self.assertIn("IN ('PRC600-', 'PRC601-', 'PRC575-', 'PRC578-')", ipstp)

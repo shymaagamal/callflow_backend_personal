@@ -53,10 +53,13 @@ class ViaviAnalyzer:
     def _name_map(self):
         if self._name_map_provider is not None:
             return self._name_map_provider()
-        try:
-            return dict(VIAVIE_KPIS_MAPPING)
+        names = dict(VIAVIE_KPIS_MAPPING)
+        try:  # "Representation Name" of the TX sheet wins over the constant
+            rules = KPIAnalyzer().viavi_rules()
+            names.update({k: disp for k, (_rule, disp) in rules["kpis"].items() if disp})
         except Exception:
-            return {}
+            pass
+        return names
 
     def _series(self, viavi_raw, ctx):
         if self._series_provider is not None:

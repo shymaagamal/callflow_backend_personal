@@ -24,7 +24,7 @@ from callflow.core.utils.file_cache import (
     make_npp_cache_key, make_viavi_cache_key, make_remedy_cache_key,
 )
 from callflow.core.services.npp_service import NPP_CACHE_TTL, nppIntegration
-from callflow.core.services.viavi_service import viaviQueries, VIAVI_CACHE_TTL
+from callflow.core.services.viavi_service import viaviQueries, VIAVI_CACHE_TTL, empty_viavi_frame
 from callflow.core.services.remedy_service import remedyTicketsData
 from callflow.core.services.kpi_analyzer import KPIAnalyzer
 
@@ -141,7 +141,7 @@ def fetch_npp_one_site(site, window, log_path, ts, resolution="15min"):
 
 def fetch_viavi(sites, window, log_path, ts):
     if not sites:
-        return pd.DataFrame(columns=['PERIOD_TIMESTAMP', 'FLWID', 'AVG_FD_MS', 'AVG_FDV_MS', 'ONEW_FLR_AZ', 'ONEW_FLR_ZA'])
+        return empty_viavi_frame()
 
     cache_key = make_viavi_cache_key(sites, window["formatted_start"], window["formatted_end"])
     cached = cache_get(cache_key)

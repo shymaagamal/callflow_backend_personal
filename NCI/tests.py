@@ -211,9 +211,8 @@ class _Systems:
             raise RuntimeError("Viavi connection failed (test)")
         if "viavi" in self.empty:
             return _pd.DataFrame()
-        return _pd.DataFrame([{"PERIOD_TIMESTAMP": t, "FLWID": "MW_LU4821_HUB1", "AVG_FD_MS": 4.0,
-                               "AVG_FDV_MS": 0.5, "ONEW_FLR_AZ": 0.0, "ONEW_FLR_ZA": 0.0}
-                              for t in _pd.date_range(window["start"], window["end"], freq="15min")])
+        from callflow.core.rca_runner.tests import _viavi_rows
+        return _viavi_rows("LU4821", _pd.date_range(window["start"], window["end"], freq="15min"))
 
     def remedy(self, sites, window, log_path, ts):
         with self.lock:

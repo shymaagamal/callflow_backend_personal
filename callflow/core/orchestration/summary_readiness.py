@@ -40,6 +40,7 @@ T_NPP_AN = "npp_analysis"
 T_VIAVI_AN = "viavi_analysis"
 T_REMEDY_AN = "remedy_analysis"
 T_SPLUNK_AN = "splunk_analysis"
+T_VOICE_AN = "voice_analysis"
 
 _FAIL = {"FAILED", "TIMEOUT", "SKIPPED"}
 _DONE_OK = "SUCCESS"
@@ -102,6 +103,9 @@ def summary_cards(task_status: Dict[str, str],
     # Viavi / Splunk affected counts.
     cards["viavi"] = _card(task_status, T_VIAVI_AN, _state_val(details, "viavi", "affected_count"))
     cards["splunk"] = _card(task_status, T_SPLUNK_AN, _state_val(details, "splunk", "affected_count"))
+    # Voice (ENIQ) affected nodes, only when the plan has the voice tasks.
+    if T_VOICE_AN in task_status or "voice_retrieval" in task_status:
+        cards["voice"] = _card(task_status, T_VOICE_AN, _state_val(details, "voice", "affected_count"))
 
     # Smartcare readiness (retrieval).
     sc_st = _task_state(task_status, T_SMARTCARE)
@@ -119,7 +123,10 @@ def summary_cards(task_status: Dict[str, str],
     pending_systems: List[str] = []
     failed_systems: List[str] = []
     total_items = 0
-    for system, task in (("npp", T_NPP_AN), ("splunk", T_SPLUNK_AN), ("viavi", T_VIAVI_AN)):
+    systems = [("npp", T_NPP_AN), ("splunk", T_SPLUNK_AN), ("viavi", T_VIAVI_AN)]
+    if T_VOICE_AN in task_status or "voice_retrieval" in task_status:
+        systems.append(("voice", T_VOICE_AN))
+    for system, task in systems:
         st = _task_state(task_status, task)
         if st in _FAIL:
             failed_systems.append(system)

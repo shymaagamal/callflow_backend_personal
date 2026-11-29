@@ -46,11 +46,15 @@ SYBASE_ENIQ_PASSWORD = os.getenv("SYBASE_ENIQ_PASSWORD")
 SPLUNK_USER = os.getenv("splunk_USER")
 SPLUNK_PASSWORD = os.getenv("splunk_PASSWORD")
 
-VIAVE_IP = os.getenv("viavi_ip")
-VIAVE_PORT = os.getenv("viavi_port")
-VIAVE_SERVICE_NAME =os.getenv("viavi_service_name")
-VIAVE_USER =os.getenv("viavi_user")
-VIAVE_PASSWORD=os.getenv("viavi_password")
+# Viavi: ClickHouse (HTTP interface), replaces the old Oracle view ONEADM."vw_VIAVI_Ethernet_Raw".
+# One row per site per 15-minute interval (ts_start .. ts_end, Africa/Cairo).
+VIAVI_CH_HOST = os.getenv("viavi_ch_host", "10.230.182.24")
+VIAVI_CH_PORT = int(os.getenv("viavi_ch_port", "8123"))
+VIAVI_CH_DATABASE = os.getenv("viavi_ch_database", "viavi")        # required: table/view with the 15-min site KPIs
+VIAVI_CH_USER = os.getenv("viavi_ch_user")
+VIAVI_CH_PASSWORD = os.getenv("viavi_ch_password")
+VIAVI_CH_SECURE = os.getenv("viavi_ch_secure", "false").lower() in ("1", "true", "yes")
+VIAVI_CH_TIMEOUT = int(os.getenv("viavi_ch_timeout", "120"))   # seconds per query
 
 CALLFLOW_PORTAL_URL = "https://10.30.30.177/callflow-portal/"
 
@@ -241,6 +245,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 MASTER_SHEET_PATH = os.path.join(BASE_DIR, 'data', 'Master_Daily_Report_New_20-10-25.xlsx')
 MAPPING_SITENAMES_SHEET_PATH = os.path.join(BASE_DIR, 'data', 'Mapping_of_sitename.xlsx')
 THRESHOLDING_SHEET_PATH = os.path.join(BASE_DIR, 'data', 'thresholds.xlsx')
+# Complaint types (Complain_Type, case-insensitive) for which the portal analysis
+# also runs the Voice category (ENIQ KPIs + Voice thresholds).
+VOICE_COMPLAINT_TYPES = ("voice",)
 OUTPUT_DIR = Path(BASE_DIR) / "callflow_output"
 
 RCA_TOOL_PATH = BASE_DIR / "rca_tool" / "rca_tool_V25.html"
@@ -321,4 +328,4 @@ LOGGING = {
                 }, 
    
         } 
-}
+}

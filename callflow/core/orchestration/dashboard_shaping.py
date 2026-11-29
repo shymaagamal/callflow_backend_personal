@@ -192,12 +192,16 @@ def shape_viavi_abnormal(
                 "kpi_data": kpi_series(flwid, kpi_name) if kpi_series else [],
                 "site_name": search_key,
             })
-        results.append({
+        row = {
             "site_name": search_key,
             "system": "Viavi",
             "impacted_customers": impacted,
             "degraded_kpis": degraded,
-        })
+        }
+        # Viavi dimensions (site_id / mtx / region / hub_id / hub), when present.
+        for key, value in (details.get("dimensions") or {}).items():
+            row.setdefault(key, value)
+        results.append(row)
     return results
 
 

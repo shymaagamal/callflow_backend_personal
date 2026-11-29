@@ -1,11 +1,12 @@
 # NCI/connectors/viavi_pool.py
 """
-Process-wide Viavi (cx_Oracle) connection pool -- same pattern as
+Process-wide Viavi connection pool -- same pattern as
 callflow/core/connectors/smartcare_pool.py.
 
-Needed because NCI now issues up to 3 concurrent Viavi queries (one per
-period) in the same request, and cx_Oracle connections aren't safe to
-share across threads running concurrent queries.
+Needed because NCI issues up to 3 concurrent Viavi queries (one per period) in
+the same request. Viavi is now ClickHouse over HTTP (utils/connections.
+ViaviClickHouseConnection); each pooled connection holds its own HTTP session,
+so one is still used by one thread at a time.
 """
 
 import logging
@@ -18,7 +19,7 @@ from callflow.core.utils.connections import viaviConnection
 logger = logging.getLogger(__name__)
 
 _viavi_pool = None
-_POOL_MAX_SIZE = 6  # tune based on how many concurrent sessions Viavi/Oracle tolerates
+_POOL_MAX_SIZE = 6  # tune based on how many concurrent sessions Viavi/ClickHouse tolerates
 
 
 def _pool_log_path() -> str:

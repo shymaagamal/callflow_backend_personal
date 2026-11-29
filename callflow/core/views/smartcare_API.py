@@ -22,6 +22,7 @@ class SmartcareAPIView(BaseCallFlowAPIView):
             start_dt = request.data.get("start_dt")
             end_dt = request.data.get("end_dt")
             complain_type = request.data.get("Complain_Type")
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             print(f"Fetching KPIs for MSISDNs: {msisdn_list}, start_dt: {start_dt}, end_dt: {end_dt}, complain_type: {complain_type}")
             if isinstance(msisdn_list, str):
                 msisdn_list = [s.strip() for s in msisdn_list.split(",") if s.strip()]
@@ -30,7 +31,9 @@ class SmartcareAPIView(BaseCallFlowAPIView):
                 start_dt,
                 end_dt,
                 complain_type,
-                log_path=os.path.join(settings.OUTPUT_DIR, "smartcare_api.log")
+                log_path=os.path.join(settings.OUTPUT_DIR, "smartcare_api.log"),
+                view="smartcare",
+                ts=timestamp,
             )
             result=payload["processed_data"]
 
@@ -38,8 +41,7 @@ class SmartcareAPIView(BaseCallFlowAPIView):
             if 'dest_host' in result.columns:
                 result['dest_host'] = result['dest_host'].astype(str).str.strip()  # Ensure dest_host is a string and strip whitespace
                 result['dest_host'] = result['dest_host'].str.split('.').str[0]  # Keep only the first part of dest_host
-            timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            csv_path = os.path.join(settings.OUTPUT_DIR,"VOICE", f"smartcare_VOICE_{timestamp}.csv")
+            csv_path = os.path.join(settings.OUTPUT_DIR, "VOICE", f"smartcare_VOICE_{timestamp}.csv")
             if not os.path.exists(os.path.dirname(csv_path)):
                 os.makedirs(os.path.dirname(csv_path))
             print(f"Saving Smartcare data to {csv_path}")

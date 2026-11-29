@@ -94,7 +94,9 @@ def smartcareConnection(logs_file):
     import jpype
     with _jvm_lock:
       if not jpype.isJVMStarted():
-        jpype.startJVM(jpype.getDefaultJVMPath(), f"-Djava.class.path={jdbc_driver_jar}")
+        # Same jars as core (Smartcare + ENIQ): one JVM per process.
+        from callflow.core.constants.configs import jvm_classpath
+        jpype.startJVM(jpype.getDefaultJVMPath(), f"-Djava.class.path={jvm_classpath(jdbc_driver_jar)}")
     conn = jaydebeapi.connect(
       jdbc_driver_class,
       jdbc_url,

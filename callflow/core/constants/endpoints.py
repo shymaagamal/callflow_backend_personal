@@ -313,10 +313,16 @@ NODE_COLUMNS_FROM_SMARTCARE = {
     
 }
 
+# Viavi KPI column -> display name (same as "Representation Name" in the
+# TX sheet of data/thresholds.xlsx, which takes precedence when readable).
 VIAVIE_KPIS_MAPPING = {
-  "AVG_FD_MS": "Latency",
-  "AVG_FDV_MS" : "Jitter",
-  "ONEW_FLR_AZ":"Pktloss DL",
-  "ONEW_FLR_ZA": "Pktloss UL"
-  
+  "sig_fd_ms": "Signaling Latency",
+  "sig_fdv_ms": "Signaling Jitter",
+  "sig_flr_dl": "Signaling Pktloss DL",
+  "sig_flr_ul": "Signaling Pktloss UL",
+  "be_fd_ms": "BE Latency",
+  "be_fdv_ms": "BE Jitter",
+  "be_flr_dl": "BE Pktloss DL",
+  "be_flr_ul": "BE Pktloss UL",
+  "status": "Site Status",
 }

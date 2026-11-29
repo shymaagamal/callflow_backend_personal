@@ -153,7 +153,9 @@ def connect():
     jar = config.smartcare_jdbc_jar()
     with _jvm_lock:
         if not jpype.isJVMStarted():
-            args = [f"-Djava.class.path={jar}"]
+            # Same jars as core (Smartcare + ENIQ): one JVM per process.
+            from callflow.core.constants.configs import jvm_classpath
+            args = [f"-Djava.class.path={jvm_classpath(jar)}"]
             if config.jvm_max_heap():
                 args.append(f"-Xmx{config.jvm_max_heap()}")
             jpype.startJVM(jpype.getDefaultJVMPath(), *args)

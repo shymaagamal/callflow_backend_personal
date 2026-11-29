@@ -143,8 +143,9 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
         details = {
             "smartcare_data_metrics": None,
             "npp_data": None,
-            "abnormal": {"npp": [], "splunk": [], "viavi": []},
+            "abnormal": {"npp": [], "splunk": [], "viavi": [], "voice": []},
             "states": {},   # per-system {state, message, analysis_run, ...}
+            "voice": None,  # Voice category: ENIQ KPI tables + threshold results
         }
         details_lock = threading.Lock()
         # Holders for the one-source-of-truth remedy filtering (affected cells ->
@@ -157,6 +158,7 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 "npp_data": details["npp_data"],
                 "abnormal": {k: list(v) for k, v in details["abnormal"].items()},
                 "states": dict(details["states"]),
+                "voice": details["voice"],
             })
 
         def set_smartcare_metrics(shaped):
@@ -220,7 +222,13 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 }
                 push_details()
 
+        def set_voice(voice):
+            with details_lock:
+                details["voice"] = voice
+                push_details()
+
         detail_sinks = {
+            "voice": set_voice,
             "smartcare": set_smartcare_metrics,
             "remedy_full": set_remedy_full,
             "npp": set_npp_details,
@@ -322,7 +330,7 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 order=["trino_cells", "sites", "smartcare", "npp_retrieval",
                        "viavi_retrieval", "remedy_retrieval", "splunk_retrieval",
                        "npp_analysis", "viavi_analysis", "remedy_analysis",
-                       "splunk_analysis"],
+                       "splunk_analysis", "voice_retrieval", "voice_analysis"],
             )
             request_logger.info(summary_txt)
         except Exception:  # summary logging must never break the request
@@ -349,6 +357,7 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 "npp_data": details["npp_data"],
                 "abnormal": {k: list(v) for k, v in details["abnormal"].items()},
                 "states": dict(details["states"]),
+                "voice": details["voice"],
             },
             "analysis": result,
         }
@@ -562,6 +571,30 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
             return contract
 
         sources.analyze_remedy = wrapped_remedy_analysis
+
+        # ---- Voice category (ENIQ): no RCA-tool file; results go to the job ----
+        if sources.analyze_voice is not None:
+            orig_voice_an = sources.analyze_voice
+
+            def wrapped_voice_analysis(raw, smartcare, ctx):
+                contract = orig_voice_an(raw, smartcare, ctx)
+                try:
+                    if detail_sinks.get("abnormal"):
+                        detail_sinks["abnormal"]("voice", contract.get("abnormal_kpis", []))
+                    if detail_sinks.get("voice"):
+                        detail_sinks["voice"]({
+                            "category": "Voice",
+                            "state": contract.get("state"),
+                            "summary": contract.get("summary"),
+                            "rules": (contract.get("metrics") or {}).get("rules"),
+                            **(contract.get("details") or {}),
+                        })
+                    _emit_state("voice", contract)
+                except Exception:
+                    tlog.event("voice", "voice_details", "ERROR")
+                return contract
+
+            sources.analyze_voice = wrapped_voice_analysis
         return sources
 
     @staticmethod

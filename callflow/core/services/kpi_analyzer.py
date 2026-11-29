@@ -168,7 +168,9 @@ class KPIAnalyzer:
             insight["reason"] = None
             return False, [], insight
 
-        rule = rule_from_config(config_list)
+        # config_list is either the backend's KPIThresholds list or an RCA rule
+        # already parsed from the thresholds sheet (services/threshold_sheet.py).
+        rule = config_list if isinstance(config_list, dict) else rule_from_config(config_list)
         result = check_threshold(current, baseline, rule, sens_factor=DEFAULT_SENS_FACTOR)
 
         exceeded = bool(result.get("is_anomaly"))
@@ -347,6 +349,85 @@ class KPIAnalyzer:
         
             
             
+    # ── Viavi Analysis ──────────────────────────────────────────────────────────
+    # Status order for the "!= Total Clean" rule: the worst interval of the
+    # window decides the site status.
+    VIAVI_STATUS_RANK = {"Total Clean": 0, "Clean": 1, "Violating": 2, "Down": 3}
+
+    def viavi_rules(self) -> Dict[str, Any]:
+        """
+        Viavi rules from the "TX" sheet of the thresholds file:
+            {"kpis": {column: (rule, display_name)}, "status_ok": "Total Clean" | None,
+             "source": "sheet" | "fallback"}
+        Sheet KPI names are matched to the ClickHouse columns case-insensitively
+        (the sheet writes BE_fd_ms, the table be_fd_ms). If the sheet cannot be
+        read, the KPIThresholds VIAVI fallback is used.
+        """
+        from .threshold_sheet import category_rules, VIAVI
+        from ..services.viavi_service import VIAVI_KPI_COLUMNS
+        by_lower = {c.lower(): c for c in VIAVI_KPI_COLUMNS}
+        kpis, status_ok = {}, None
+        for r in category_rules(VIAVI):
+            if r["status_ok"] and r["kpi"].strip().lower() == "status":
+                status_ok = r["status_ok"]
+                continue
+            col = by_lower.get(r["kpi"].strip().lower())
+            if col and r["rule"]:
+                kpis[col] = (r["rule"], r["display_name"])
+            elif r["rule"]:
+                logger.warning("[VIAVI] threshold row %r matches no Viavi column - skipped", r["kpi"])
+        if kpis or status_ok:
+            return {"kpis": kpis, "status_ok": status_ok, "source": "sheet"}
+        logger.warning("[VIAVI] TX sheet unavailable - using KPIThresholds fallback")
+        fallback = self.thresholds.get_thresholds_for_system('VIAVI') or {}
+        return {"kpis": {k: (v, k) for k, v in fallback.items()},
+                "status_ok": "Total Clean", "source": "fallback"}
+
+    def _viavi_status_alarm(self, site, curr_data, prev_data, status_ok):
+        """'!= Total Clean' rule: alarm when the worst status in the window is not status_ok."""
+        if not status_ok or "status" not in curr_data.columns:
+            return None
+        statuses = curr_data["status"].dropna().astype(str)
+        if statuses.empty:
+            return None
+        rank = self.VIAVI_STATUS_RANK
+        worst = max(statuses, key=lambda v: rank.get(v, 2))
+        if worst == status_ok:
+            return None
+        bad_now = int((statuses != status_ok).sum())
+        prev_statuses = prev_data["status"].dropna().astype(str) if "status" in prev_data.columns else pd.Series(dtype=str)
+        bad_before = int((prev_statuses != status_ok).sum())
+        worst_rows = curr_data[curr_data["status"] == worst]
+        worst_kpi = next((str(v) for v in worst_rows.get("worst_kpi", pd.Series(dtype=object))[::-1]
+                          if v not in (None, "") and not pd.isna(v)), "")
+        tiers = pd.to_numeric(worst_rows.get("tier", pd.Series(dtype=float)), errors="coerce").dropna()
+        tier = int(tiers.max()) if not tiers.empty else None
+        msg = (f"{site} status {worst} in {bad_now} of {len(statuses)} intervals"
+               + (f", worst KPI {worst_kpi}" if worst_kpi else "")
+               + (f", tier {tier}" if tier is not None else "")
+               + f" (threshold: != {status_ok})")
+        return {
+            "current_value": float(bad_now),
+            "previous_value": float(bad_before),
+            "deviation_pct": None,
+            "deviation_direction": None,
+            "severity": "high",
+            "status": worst,
+            "worst_kpi": worst_kpi or None,
+            "tier": tier,
+            "insight_message": msg,
+            "message": msg,
+        }
+
+    @staticmethod
+    def _viavi_dimensions(site_data) -> Dict[str, Any]:
+        last = site_data.sort_values("PERIOD_TIMESTAMP").iloc[-1] if "PERIOD_TIMESTAMP" in site_data.columns else site_data.iloc[-1]
+        out = {}
+        for c in ("site_id", "mtx", "region", "hub_id", "hub"):
+            v = last.get(c) if hasattr(last, "get") else None
+            out[c] = None if v is None or (isinstance(v, float) and np.isnan(v)) else v
+        return out
+
     def analyze_viavi( self,
         viavi_df: pd.DataFrame,
         susbected_sites,
@@ -354,54 +435,62 @@ class KPIAnalyzer:
         current_end: pd.Timestamp,
         prev_start: pd.Timestamp,
         prev_end: pd.Timestamp,
-        ts: str)-> Dict[str, Any]:   
-             
-        """Analyze Viavi site-level KPIs"""
+        ts: str)-> Dict[str, Any]:
+
+        """Analyze Viavi site-level KPIs (Viavi thresholds of the thresholds file)."""
+        empty = {"affected_sites_count": 0, "affected_sites_list": [], "affected_sites_details": {}}
         if viavi_df.empty:
-            return {"affected_sites_count": 0, "affected_sites_list": [], "affected_sites_details": {}}
-        thresholds = self.thresholds.get_thresholds_for_system('VIAVI') 
-        if not thresholds:
+            return empty
+        rules = self.viavi_rules()
+        if not rules["kpis"] and not rules["status_ok"]:
             logger.warning("No Viavi thresholds available")
-            return {"affected_sites_count": 0, "affected_sites_list": [], "affected_sites_details": {}}
+            return empty
         affected_sites_details: Dict[str, Any] = {}
-        # One groupby pass (sort=False preserves the old FLWID.unique() order)
-        # instead of a full-frame boolean mask per unique FLWID. Identical rows
-        # and values per site -> identical result, O(rows) not O(sites*rows).
+        # One groupby pass per site (FLWID = site_id), complaint vs baseline window.
         for flwid, site_data in viavi_df.groupby('FLWID', sort=False):
             curr_data = site_data[site_data['PERIOD_TIMESTAMP'].between(current_start, current_end)]
             prev_data = site_data[site_data['PERIOD_TIMESTAMP'].between(prev_start, prev_end)]
 
             if curr_data.empty:
-                    continue
+                continue
 
             site_kpis = {}
 
-            for kpi, config in thresholds.items():
+            for kpi, (rule, display) in rules["kpis"].items():
                 if kpi not in curr_data.columns:
                     continue
-
+                # NULL readings (Down / invalid intervals) are left out, never read as 0.
+                if pd.to_numeric(curr_data[kpi], errors="coerce").dropna().empty:
+                    continue
                 curr_value = self.calculate_kpi_value(curr_data[kpi], 'mean')
-                
-                prev_value = self.calculate_kpi_value(prev_data[kpi],'mean')
-                exceeded, _, insight = self._check_thresholds(curr_value, prev_value, config, kpi)
-     
-                if exceeded:
-                        site_kpis[kpi] = {
-                            "current_value": curr_value,
-                            "previous_value": prev_value,
-                            "deviation_pct": insight.get("deviation_pct"),
-                            'deviation_direction': insight.get('direction'),
-                            'severity': insight.get('severity'),
-                            "insight_message": insight["message"],
-                            'message': insight.get('message', f"{flwid} alarm on {kpi}")
+                prev_value = self.calculate_kpi_value(prev_data[kpi], 'mean')
+                exceeded, _, insight = self._check_thresholds(curr_value, prev_value, rule, kpi)
 
-                        }
+                if exceeded:
+                    site_kpis[kpi] = {
+                        "current_value": curr_value,
+                        "previous_value": prev_value,
+                        "deviation_pct": insight.get("deviation_pct"),
+                        'deviation_direction': insight.get('direction'),
+                        'severity': insight.get('severity'),
+                        "insight_message": insight["message"],
+                        'message': insight.get('message', f"{flwid} alarm on {kpi}"),
+                        "display_name": display,
+                    }
+
+            status_alarm = self._viavi_status_alarm(flwid, curr_data, prev_data, rules["status_ok"])
+            if status_alarm:
+                site_kpis["status"] = status_alarm
 
             if site_kpis:
-                affected_sites_details[flwid] = {"kpis": site_kpis}
-            
-            affected_list = list(affected_sites_details.keys())
-            logger.info(f"Viavi affected sites: {len(affected_list)} → {affected_list}")
+                affected_sites_details[flwid] = {
+                    "kpis": site_kpis,
+                    "dimensions": self._viavi_dimensions(site_data),
+                }
+
+        affected_list = list(affected_sites_details.keys())
+        logger.info(f"Viavi affected sites ({rules['source']} thresholds): "
+                    f"{len(affected_list)} → {affected_list}")
 
         return {
             "affected_sites_count": len(affected_list),
