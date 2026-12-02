@@ -35,6 +35,7 @@ from .views.rca_run import RCARunAPIView, RCASiteRunAPIView, RCARunFindingsCSVVi
 from  .views.test_viavi_kpi import ViaviKpiAPIView
 from .views.test_remedy_ticket import RemedyKpiAPIView
 from .views.Voice_KPI_Eniq import SybaseQueryView
+from .views.sites_export import SitesExportAPIView, SitesExportFileAPIView
 
 # from .views.dqi import DQIAPIView
 # from .views.trino import trino_test
@@ -78,6 +79,12 @@ urlpatterns =[
 
      path("viavi/kpis/", ViaviKpiAPIView.as_view(), name="viavi-kpis"),
      path("remedy/kpis/", RemedyKpiAPIView.as_view(), name="remedy-kpis"),
+     # Sites + any (old) time range -> raw NPP 15min / Viavi / Remedy / Splunk / ENIQ files.
+     # The file route must come before the job-status route.
+     path("sites/export", SitesExportAPIView.as_view(), name="sites-export"),
+     path("sites/export/<str:job_id>/file/<str:filename>", SitesExportFileAPIView.as_view(),
+          name="sites-export-file"),
+     path("sites/export/<str:job_id>", SitesExportAPIView.as_view(), name="sites-export-job-status"),
 ]
 
 """
