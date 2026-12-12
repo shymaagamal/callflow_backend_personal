@@ -24,6 +24,7 @@ import { ApiService } from '../services/api.service';
 import { JobStatus } from '../services/job-polling.service';
 import { OrchestrationService } from '../services/orchestration.service';
 import { AuthService } from '../auth.service';
+import { SharedinfoService } from '../services/sharedinfo.service';
 
 interface PipelineStep {
   key: 'smartcare' | 'npp';
@@ -46,6 +47,7 @@ export class UserInputFormComponent {
     private apiService: ApiService,
     private orchestration: OrchestrationService,
     private authService: AuthService,
+    private sharedInfo: SharedinfoService,
   ) {}
   ngOnInit() {
       this.canDownload = this.authService.hasGroup('callflow_download_files');
@@ -69,6 +71,21 @@ export class UserInputFormComponent {
   Total_Complaints = 0;
 
   pipeline: PipelineStep[] = [];
+
+  // Optional PCAP / trace files for the RCA tool (not sent to the backend)
+  pcapFiles: File[] = [];
+
+  onPcapSelected(event: any) {
+    const files: File[] = Array.from(event.target.files || []);
+    const invalid = files.filter(f => !/\.(pcap|pcapng|cap|xlsx|xls|csv)$/i.test(f.name));
+    if (invalid.length) {
+      alert(`Unsupported trace file: ${invalid.map(f => f.name).join(', ')}`);
+      event.target.value = '';
+      this.pcapFiles = [];
+      return;
+    }
+    this.pcapFiles = files;
+  }
 
   onStartAnalyzing() {
     const msisdn_format = this.formData.msisdn_list
@@ -100,6 +117,7 @@ export class UserInputFormComponent {
       msisdn_list: msisdn_format
     };
     this.Total_Complaints = msisdn_format.length;
+    this.sharedInfo.setPcapFiles(this.pcapFiles);
 
     // NEW FLOW: submit ONE data-availability orchestrated job and hand off to
     // the summary page, which tracks per-system progress + RCA readiness.

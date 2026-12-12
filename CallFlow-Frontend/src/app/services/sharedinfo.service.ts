@@ -15,4 +15,15 @@ export class SharedinfoService {
   getPayload() {
     return this.payloadData;
   }
+
+  // PCAP / trace files chosen on the input page, handed to the RCA tool (kept in memory only)
+  private pcapFiles: File[] = [];
+
+  setPcapFiles(files: File[]) {
+    this.pcapFiles = files || [];
+  }
+
+  getPcapFiles(): File[] {
+    return this.pcapFiles;
+  }
 }

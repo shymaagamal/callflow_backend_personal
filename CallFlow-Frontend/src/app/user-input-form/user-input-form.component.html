@@ -82,6 +82,21 @@
         </div>
       </div>
 
+      <div class="form-group mb-4">
+        <label class="form-label d-block mb-2">
+          PCAP Files (optional)
+        </label>
+        <input
+          type="file"
+          class="form-control"
+          multiple
+          accept=".pcap,.pcapng,.cap,.xlsx,.xls,.csv"
+          (change)="onPcapSelected($event)">
+        <small class="text-muted" *ngIf="pcapFiles.length">
+          {{ pcapFiles.length }} file(s) selected
+        </small>
+      </div>
+
       <div class="text-center">
         <p-button
           label="Start Analyzing"

@@ -1,5 +1,6 @@
 import { Component, ViewChild, ElementRef, OnInit, OnChanges, SimpleChanges, AfterViewInit, ViewEncapsulation, Input } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { SharedinfoService } from '../services/sharedinfo.service';
 
 @Component({
   selector: 'app-rootcause',
@@ -16,11 +17,11 @@ export class RootcauseComponent implements OnInit, AfterViewInit, OnChanges {
 
   private isIframeReady = false;
 
-  constructor(private sanitizer: DomSanitizer) {}
+  constructor(private sanitizer: DomSanitizer, private sharedInfo: SharedinfoService) {}
 
   ngOnInit() {
     this.rcaUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
-      'assets/external/rca_tool_V25.html'
+      'assets/external/rca_tool_V48.html'
     );
   }
 
@@ -49,7 +50,8 @@ export class RootcauseComponent implements OnInit, AfterViewInit, OnChanges {
 
     this.rcaFrame.nativeElement.contentWindow.postMessage({
       type: 'ROOT_CAUSE_PAYLOAD',
-      data: payload
+      // PCAP files picked on the input page travel as File objects (postMessage can clone them)
+      data: { ...payload, pcap_files: this.sharedInfo.getPcapFiles() }
     }, '*');   // '*' is fine for local/dev
   }
 }
