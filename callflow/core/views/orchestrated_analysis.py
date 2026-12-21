@@ -28,6 +28,7 @@ Endpoints (unchanged from before):
 import logging
 import threading
 import time
+from pathlib import Path
 
 from django.conf import settings
 from django.http import FileResponse, Http404
@@ -59,16 +60,45 @@ def _output_dir():
     return settings.OUTPUT_DIR
 
 
+# Portal (core) analysis requests keep everything they write in their own
+# folder, apart from NCI and the RCA engine:
+#   OUTPUT_DIR/core/rca/<request_id>/     RCA input files, manifest, logs/<system>.log
+#   OUTPUT_DIR/core/VOICE/<request_id>/   Voice ENIQ outputs
+#   OUTPUT_DIR/core/logs/orchestrated.txt request log
+CORE_OUTPUT_SUBDIR = "core"
+
+
+def _rca_base(request_id):
+    """Base dir holding this request's RCA folder, for the shared RCA file routes.
+
+    Portal requests are in OUTPUT_DIR/core; NCI requests (and portal requests
+    made before the move) are in OUTPUT_DIR, exactly as before."""
+    root = Path(_output_dir())
+    core = root / CORE_OUTPUT_SUBDIR
+    try:
+        if rf.request_dir(core, request_id).is_dir():
+            return core
+    except ValueError:
+        pass  # unsafe id: rf rejects it on the root base as before
+    return root
+
+
 class AnalysisOrchestratorAPIView(JobBackedAPIView):
     job_type = "orchestrated_analysis"
     # Subclasses (rca_run) can keep their request-scoped files and logs apart,
     # e.g. under OUTPUT_DIR/MI. None = the existing OUTPUT_DIR layout.
-    output_subdir = None
+    output_subdir = CORE_OUTPUT_SUBDIR
     log_prefix = "orchestrated"
 
     def _base(self):
         base = _output_dir()
         return base / self.output_subdir if self.output_subdir else base
+
+    def get_log_file(self, prefix, start_date, end_date):
+        # The portal request log lives in the request folder's root: core/logs.
+        logs_dir = Path(self._base()) / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        return logs_dir / f"{prefix}.txt", f"{start_date}_{end_date}"
 
     def build_log_context(self, request):
         window = self.parse_request_time_range(request.data)
@@ -725,7 +755,7 @@ class RCAStatusAPIView(BaseCallFlowAPIView):
         if not request_id:
             return Response({"error": "request_id is required"},
                             status=http_status.HTTP_400_BAD_REQUEST)
-        return Response(rf.rca_status(_output_dir(), request_id))
+        return Response(rf.rca_status(_rca_base(request_id), request_id))
 
 
 class RCAFilesAPIView(BaseCallFlowAPIView):
@@ -735,7 +765,7 @@ class RCAFilesAPIView(BaseCallFlowAPIView):
         if not request_id:
             return Response({"error": "request_id is required"},
                             status=http_status.HTTP_400_BAD_REQUEST)
-        return Response(rf.list_ready_files(_output_dir(), request_id))
+        return Response(rf.list_ready_files(_rca_base(request_id), request_id))
 
 
 class RCAFileDownloadAPIView(BaseCallFlowAPIView):
@@ -743,7 +773,7 @@ class RCAFileDownloadAPIView(BaseCallFlowAPIView):
 
     def get(self, request, request_id=None, filename=None):
         try:
-            path = rf.resolve_file(_output_dir(), request_id, filename or "")
+            path = rf.resolve_file(_rca_base(request_id), request_id, filename or "")
         except (ValueError, FileNotFoundError):
             raise Http404("file not found")
         return FileResponse(open(path, "rb"), as_attachment=True, filename=path.name)
