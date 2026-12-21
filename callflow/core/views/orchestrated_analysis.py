@@ -625,6 +625,34 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 return contract
 
             sources.analyze_voice = wrapped_voice_analysis
+
+            # Live Voice results: ENIQ queries are slow, so every time some finish
+            # the KPIs they feed are calculated and pushed (details.voice.partial).
+            # The final analysis above replaces them when every query is done.
+            if sources.retrieve_voice is not None:
+                orig_voice_get = sources.retrieve_voice
+
+                def wrapped_voice_retrieval(ctx):
+                    def progress(partial):
+                        contract = orig_voice_an(partial, None, ctx)
+                        if detail_sinks.get("abnormal"):
+                            detail_sinks["abnormal"]("voice", contract.get("abnormal_kpis", []))
+                        if detail_sinks.get("voice"):
+                            detail_sinks["voice"]({
+                                "category": "Voice",
+                                "state": contract.get("state"),
+                                "summary": contract.get("summary"),
+                                "rules": (contract.get("metrics") or {}).get("rules"),
+                                **(contract.get("details") or {}),
+                                "partial": True,
+                                "queries_done": partial.get("queries_done"),
+                                "queries_total": partial.get("queries_total"),
+                            })
+                        tlog.event("voice", "voice_partial", "OK", detail="%s/%s ENIQ queries done" % (
+                            partial.get("queries_done"), partial.get("queries_total")))
+                    return orig_voice_get(dict(ctx, voice_progress=progress))
+
+                sources.retrieve_voice = wrapped_voice_retrieval
         return sources
 
     @staticmethod

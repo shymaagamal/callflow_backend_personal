@@ -1194,7 +1194,11 @@ export class SummaryComponent implements OnInit, OnDestroy {
   get voiceSectionState(): 'loading' | 'error' | 'notApplicable' | 'empty' | 'data' {
     const status = this.systemStatusOf('voice');
     if (status === 'FAILED' || status === 'PARTIAL') return 'error';
-    if (status !== 'COMPLETED') return this.pollError ? 'error' : 'loading';
+    if (status !== 'COMPLETED') {
+      if (this.pollError) return 'error';
+      // Live results: show the KPIs already calculated while ENIQ is still running.
+      return this.voiceDetails?.partial && this.voiceThresholdRows.length ? 'data' : 'loading';
+    }
     const state = this.voiceDetails?.state || this.systemStates['voice']?.state;
     if (state === 'NOT_APPLICABLE') return 'notApplicable';
     if (!this.voiceDetails && this.pollError) return 'error';
@@ -1214,6 +1218,13 @@ export class SummaryComponent implements OnInit, OnDestroy {
       default:
         return '';
     }
+  }
+
+  /** "4 of 12 ENIQ queries done" while live Voice results are shown; '' once complete. */
+  get voiceProgress(): string {
+    const v = this.voiceDetails;
+    if (!v?.partial || this.systemStatusOf('voice') === 'COMPLETED') return '';
+    return `${v.queries_done ?? 0} of ${v.queries_total ?? '?'} ENIQ queries done`;
   }
 
   get voiceWindow(): string[] | null {

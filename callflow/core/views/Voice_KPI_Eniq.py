@@ -261,7 +261,22 @@ def _select(requested):
     return specs, names
 
 
-def run_eniq_queries(sql_by_name, workers, out_dir):
+class _NotifyingResults(dict):
+    """results dict that reports each finished query to on_result(name, result)."""
+
+    def __init__(self, on_result):
+        super().__init__()
+        self._on_result = on_result
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        try:
+            self._on_result(key, value)
+        except Exception as e:  # a progress hook must never stop the query run
+            logger.warning("[ENIQ] progress callback failed for %s: %s", key, e)
+
+
+def run_eniq_queries(sql_by_name, workers, out_dir, on_result=None):
     """
     Run {query_name: sql} on ENIQ with up to `workers` connections (see the
     module docstring). Returns (ordered, frames, query_errors, meta):
@@ -269,13 +284,15 @@ def run_eniq_queries(sql_by_name, workers, out_dir):
         frames        {query_name: DataFrame} for the queries that succeeded
         query_errors  {query_name: error text} for the others
         meta          workers_requested / workers_connected / connect_errors
+    on_result(name, result), when given, is called (in the worker thread) as soon
+    as each query finishes; result["_df"] is its DataFrame (None when it failed).
     """
     names = list(sql_by_name)
     jobs = queue.Queue()
     for name in names:
         jobs.put((name, sql_by_name[name]))
 
-    results = {}
+    results = _NotifyingResults(on_result) if on_result else {}
     connect_errors = []
     connected = []
     threads = [

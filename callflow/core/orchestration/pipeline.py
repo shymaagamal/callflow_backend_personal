@@ -617,13 +617,77 @@ def retrieve_voice_eniq(ctx):
     out_dir = os.path.join(str(base), "VOICE", str(ctx.get("request_id") or ctx.get("ts") or "request"))
     os.makedirs(out_dir, exist_ok=True)
     workers = int(getattr(settings, "ENIQ_VOICE_WORKERS", 4))
-    ordered, frames, errors, meta = run_eniq_queries(sql, workers, out_dir)
+    progress = ctx.get("voice_progress")
+    if callable(progress) and len(sql) > 1:
+        ordered, frames, errors, meta = _run_eniq_with_progress(
+            run_eniq_queries, sql, workers, out_dir, windows, progress)
+    else:
+        ordered, frames, errors, meta = run_eniq_queries(sql, workers, out_dir)
     for q in ordered:
         q.pop("_df", None)
     if not frames:
         raise RuntimeError(f"Every ENIQ Voice query failed: {next(iter(errors.values()), 'no result')}")
     return {"applicable": True, "frames": frames, "errors": errors, "queries": ordered,
             "meta": meta, "windows": windows, "out_dir": out_dir}
+
+
+def _run_eniq_with_progress(run, sql, workers, out_dir, windows, progress):
+    """Run the ENIQ queries and, each time some finish, hand everything received
+    so far to progress(partial_raw), so the portal shows those Voice KPIs at once
+    instead of waiting for the slowest query. Returns what run() returns."""
+    import queue
+    import threading
+
+    finished = queue.Queue()
+    box = {}
+
+    def on_result(name, res):
+        finished.put((name, res.get("_df"), res.get("error")))
+
+    def target():
+        try:
+            box["out"] = run(sql, workers, out_dir, on_result=on_result)
+        except BaseException as e:  # re-raised below, in the task's thread
+            box["err"] = e
+        finally:
+            finished.put(None)
+
+    worker = threading.Thread(target=target, name="eniq-voice-run", daemon=True)
+    worker.start()
+    frames, errors, total, done = {}, {}, len(sql), False
+    while not done:
+        batch = [finished.get()]
+        while True:  # one update for every query that finished meanwhile
+            try:
+                batch.append(finished.get_nowait())
+            except queue.Empty:
+                break
+        for item in batch:
+            if item is None:
+                done = True
+                continue
+            name, df, err = item
+            if df is not None:
+                frames[name] = df
+            else:
+                errors[name] = err or "failed"
+        received = len(frames) + len(errors)
+        if done or not frames or received >= total:
+            continue  # the final analysis covers the complete set
+        pending = [n for n in sql if n not in frames and n not in errors]
+        try:
+            progress({
+                "applicable": True, "partial": True, "windows": windows,
+                "frames": dict(frames),
+                "errors": {**errors, **{n: "still running on ENIQ" for n in pending}},
+                "queries_done": received, "queries_total": total, "pending": pending,
+            })
+        except Exception as e:
+            logger.warning("Voice progress update failed: %s", e)
+    worker.join()
+    if "err" in box:
+        raise box["err"]
+    return box["out"]
 
 
 def _smartcare_processed(smartcare):

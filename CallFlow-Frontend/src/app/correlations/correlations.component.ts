@@ -32,6 +32,8 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
   @Input() topCell: string;
   @Input() topHandset: string;
   @Input() Abnormal_Kpis_RawData: any;
+  /** Voice (ENIQ) is offered only for Voice complaints. */
+  @Input() voiceEnabled = false;
 
   // Rendering cap: each KPI card renders its own chart. With many affected cells
   // (the orchestration streams every affected cell x degraded KPI) rendering
@@ -49,6 +51,14 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
     console.log(this.Abnormal_Kpis_RawData)
   }
   ngOnChanges(changes: SimpleChanges) {
+    if (changes['voiceEnabled']) {
+      this.Abnormal_System = this.ALL_ABNORMAL_SYSTEMS.filter(
+        (o) => o.value !== 'Voice' || this.voiceEnabled);
+      if (!this.voiceEnabled && this.Select_Abnormal_System === 'Voice') {
+        this.Select_Abnormal_System = 'NPP';
+        this.initializeKPIs();
+      }
+    }
     if (changes['Abnormal_Kpis_RawData']) {
       this.initializeKPIs();
     }
@@ -163,12 +173,14 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
     },
   ]
   Select_Abnormal_System: any = 'NPP'
-  Abnormal_System = [
+  private readonly ALL_ABNORMAL_SYSTEMS = [
     { label: 'Splunk', value: 'Splunk' },
     { label: 'NPP', value: 'NPP' },
     { label: 'Transmission', value: 'Viavi' },
     { label: 'Voice (ENIQ)', value: 'Voice' },
   ];
+  // Voice (ENIQ) is added only for Voice complaints (see voiceEnabled).
+  Abnormal_System = this.ALL_ABNORMAL_SYSTEMS.filter((o) => o.value !== 'Voice');
   updateAbnormalChart() { }
   /**
      * Initialize KPI metrics data

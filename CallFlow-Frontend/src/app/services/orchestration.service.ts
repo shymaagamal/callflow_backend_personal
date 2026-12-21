@@ -57,6 +57,9 @@ export interface VoiceDetails {
   outputs?: any[];                   // per-query KPI tables
   queries?: any[];                   // per-query ENIQ status
   windows?: { [name: string]: string[] };
+  partial?: boolean;                 // true while ENIQ queries are still running
+  queries_done?: number;             // ENIQ queries finished so far (partial results)
+  queries_total?: number;
 }
 
 export interface SystemAnalysisState {
