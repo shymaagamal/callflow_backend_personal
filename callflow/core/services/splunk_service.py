@@ -91,6 +91,10 @@ def splunkIntegration(user, password, formatted_startDate_3, formatted_endDate_3
                 request_logger.warning(f"No known time column in {kpi} - using first column as timestamp")
             
             df['timestamp'] = pd.to_datetime(df['timestamp'], errors='coerce')
+            if getattr(df['timestamp'].dt, 'tz', None) is not None:
+                # Some saved searches return "+02:00" timestamps, others none: keep the
+                # local wall time and drop the offset so every KPI merges on one axis.
+                df['timestamp'] = df['timestamp'].dt.tz_localize(None)
             df = df.dropna(subset=['timestamp'])
 
 

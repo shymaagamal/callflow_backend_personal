@@ -18,6 +18,11 @@ def build_time_series(df, value_col, time_col, start, end):
             return []
         if value_col not in df.columns or time_col not in df.columns:
             return []
+        times = pd.to_datetime(df[time_col], errors="coerce")
+        if getattr(times.dt, "tz", None) is not None:
+            times = times.dt.tz_localize(None)   # same local wall time as start/end
+        if not times.equals(df[time_col]):
+            df = df.assign(**{time_col: times})
         filtered = df[(df[time_col] >= start) & (df[time_col] <= end)][[time_col, value_col]].dropna(subset=[value_col])
         if filtered.empty:
             return []
@@ -63,7 +68,9 @@ def viavi_series_provider(raw_df, ctx):
             sub = raw_df[raw_df["FLWID"] == flwid].copy()
             if "PERIOD_TIMESTAMP" in sub.columns:
                 sub["PERIOD_TIMESTAMP"] = pd.to_datetime(sub["PERIOD_TIMESTAMP"], errors="coerce")
-            return build_time_series(sub, kpi, "PERIOD_TIMESTAMP", start, end)
+            # The site-status alarm is text ("Total Clean", ...): chart its numeric tier.
+            col = "tier" if kpi == "status" and "tier" in sub.columns else kpi
+            return build_time_series(sub, col, "PERIOD_TIMESTAMP", start, end)
         except Exception:
             return []
     return provider

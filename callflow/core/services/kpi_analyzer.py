@@ -276,6 +276,9 @@ class KPIAnalyzer:
     ) -> Dict[str, Any]:
         """Analyze NPP cell-level KPIs"""
         entity_col = "cell" if entity_type == "cell" else "sitePhysical"
+        if entity_col not in npp_df.columns:
+            # npp_service renames the NPP cell column to "Cell"; match it case-insensitively.
+            entity_col = next((c for c in npp_df.columns if str(c).lower() == entity_col.lower()), entity_col)
         if npp_df.empty:
             return {
                 "affected_cells_count": 0,
