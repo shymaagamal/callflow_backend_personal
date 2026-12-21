@@ -41,6 +41,7 @@ from ..jobs import job_manager
 from ..orchestration.pipeline import (
     default_sources, run_callflow_analysis, TASK_SYSTEM, TASK_DEPS, FILE_SYSTEMS,
     TRINO_FRAME_KEY, rollup_all, classify_overall, T_FIVEG_GET,
+    T_VOICE_GET, T_VOICE_AN, is_voice_complaint,
 )
 from ..orchestration import rca_files as rf
 from ..orchestration import cell_resolution as cr
@@ -352,6 +353,12 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                     duration = task_ended_at[task_name] - task_started_at[task_name]
                 tlog.event(sysname, task_name, status, duration=duration)
                 push_job()
+            # Voice RCA files: a failed/timed-out Voice task must not leave the
+            # RCA readiness waiting for files that will never come.
+            if task_name in (T_VOICE_GET, T_VOICE_AN) and status in ("FAILED", "TIMEOUT", "SKIPPED"):
+                if rf.rca_status(base, request_id).get("files", {}).get("voice") in (
+                        rf.FILE_PENDING, rf.FILE_GENERATING):
+                    rf.mark_file_failed(base, request_id, "voice", f"{task_name} {status}")
             if task_name == T_FIVEG_GET and status in ("FAILED", "TIMEOUT", "SKIPPED"):
                 set_five_g({"state": "FAILED", "rows": [], "message": (
                     "Smartcare returned no data, so the complainants' IMSIs are unknown."
@@ -618,8 +625,28 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
         if sources.analyze_voice is not None:
             orig_voice_an = sources.analyze_voice
 
+            def write_voice_rca(raw):
+                """<ENIQ query>_KPI.csv per query (both windows) as this request's
+                Voice RCA files; the RCA tool detects the Voice node type from the name."""
+                if not isinstance(raw, dict) or not raw.get("applicable"):
+                    return
+                try:
+                    tables = raw.pop("_rca_tables", None) or {}
+                    files = [(f"{query}_KPI.csv", df.to_csv(index=False))
+                             for query, df in sorted(tables.items())]
+                    if files:
+                        rf.write_system_files(base, request_id, "voice", files)
+                    else:
+                        rf.mark_not_applicable(base, request_id, "voice")
+                    tlog.event("voice", "voice_rca_files", "READY" if files else "NO_DATA",
+                               detail="files=%d" % len(files))
+                except Exception as e:  # file generation must never break the analysis
+                    tlog.event("voice", "voice_rca_files", "ERROR", error=str(e))
+                    rf.mark_file_failed(base, request_id, "voice", str(e))
+
             def wrapped_voice_analysis(raw, smartcare, ctx):
                 contract = orig_voice_an(raw, smartcare, ctx)
+                write_voice_rca(raw)
                 try:
                     if detail_sinks.get("abnormal"):
                         detail_sinks["abnormal"]("voice", contract.get("abnormal_kpis", []))
@@ -645,6 +672,11 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 orig_voice_get = sources.retrieve_voice
 
                 def wrapped_voice_retrieval(ctx):
+                    voice = is_voice_complaint(ctx.get("complain_type"))
+                    if voice:  # RCA waits for the Voice KPI files of Voice complaints
+                        rf.set_data_status(base, request_id, "voice", rf.DATA_PROCESSING)
+                        rf.mark_generating(base, request_id, "voice")
+
                     def progress(partial):
                         contract = orig_voice_an(partial, None, ctx)
                         if detail_sinks.get("abnormal"):
@@ -662,7 +694,16 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                             })
                         tlog.event("voice", "voice_partial", "OK", detail="%s/%s ENIQ queries done" % (
                             partial.get("queries_done"), partial.get("queries_total")))
-                    return orig_voice_get(dict(ctx, voice_progress=progress))
+                    try:
+                        out = orig_voice_get(dict(ctx, voice_progress=progress))
+                    except Exception as e:
+                        if voice:
+                            rf.set_data_status(base, request_id, "voice", rf.DATA_FAILED, str(e))
+                            rf.mark_file_failed(base, request_id, "voice", str(e))
+                        raise
+                    if voice:
+                        rf.set_data_status(base, request_id, "voice", rf.DATA_COMPLETED)
+                    return out
 
                 sources.retrieve_voice = wrapped_voice_retrieval
 

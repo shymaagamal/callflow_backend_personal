@@ -120,6 +120,19 @@ class VoiceAnalyzer:
         _base_tables, base_frames = build_query_outputs(base_blocks, level="node")
 
         evaluation = evaluate_voice_thresholds(cur_frames, base_frames)
+
+        # RCA files: one table per query with BOTH windows (yesterday's hours
+        # first), because the RCA tool takes the baseline from the same file.
+        # Kept on the raw result for the portal to write (never serialized).
+        if isinstance(voice_raw, dict) and not raw.get("partial"):
+            import pandas as pd
+            rca_tables = {}
+            for query in sorted(set(base_frames) | set(cur_frames)):
+                parts = [f for f in (base_frames.get(query), cur_frames.get(query))
+                         if f is not None and not f.empty]
+                if parts:
+                    rca_tables[query] = pd.concat(parts, ignore_index=True)
+            voice_raw["_rca_tables"] = rca_tables
         abnormal = shape_voice_abnormal(evaluation["abnormal"], (base_frames, cur_frames))
 
         self._write_files(raw.get("out_dir"), cur_frames, evaluation)
