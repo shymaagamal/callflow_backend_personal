@@ -78,6 +78,18 @@ export interface OrchestrationDetails {
   abnormal?: AbnormalBuckets;            // chart-ready arrays per system
   states?: { [system: string]: SystemAnalysisState };  // explicit analysis states
   voice?: VoiceDetails | null;           // Voice (ENIQ) KPI analysis (Voice complaints)
+  five_g?: FiveGDetails | null;          // 5G active/locked flag of the complainants
+}
+
+/** details.five_g: Smartcare "5g_active_locked" flag per complainant IMSI and day. */
+export interface FiveGDetails {
+  state?: string;            // DATA | NO_IMSI | NO_DATA | FAILED
+  message?: string;
+  days?: string[];           // daypartitions read (complaint days)
+  complainants?: number;
+  imsi_found?: number;       // complainants whose IMSI Smartcare returned
+  no_imsi?: string[];        // complainants with no IMSI in Smartcare
+  rows?: { msisdn: string; imsi: string; date: string | null; flag: string | null }[];
 }
 
 // Per-card progressive readiness, computed by the backend from each card's REAL

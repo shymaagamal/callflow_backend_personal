@@ -84,6 +84,7 @@ T_REMEDY_AN = "remedy_analysis"
 T_SPLUNK_AN = "splunk_analysis"
 T_VOICE_GET = "voice_retrieval"
 T_VOICE_AN = "voice_analysis"
+T_FIVEG_GET = "five_g_retrieval"   # 5G active/locked flag of the complainants
 
 
 # Maps each scheduler task to (system, phase) so consumers can roll task-level
@@ -102,6 +103,7 @@ TASK_SYSTEM = {
     T_SPLUNK_AN: ("splunk", "analysis"),
     T_VOICE_GET: ("voice", "retrieval"),
     T_VOICE_AN: ("voice", "analysis"),
+    T_FIVEG_GET: ("five_g", "retrieval"),
 }
 
 # Systems reported to the frontend, in display order.
@@ -132,6 +134,7 @@ TASK_DEPS = {
     T_SPLUNK_AN: [T_SPLUNK_GET, T_SMARTCARE],
     T_VOICE_GET: [],
     T_VOICE_AN: [T_VOICE_GET],
+    T_FIVEG_GET: [T_SMARTCARE],
 }
 
 # Per-system task groups, for rolling up status.
@@ -163,6 +166,8 @@ class DataSources:
     # Voice category (ENIQ). Optional: without them the plan has no voice tasks.
     retrieve_voice: Optional[Callable[[Dict[str, Any]], Any]] = None
     analyze_voice: Optional[Callable[[Any, Any, Dict[str, Any]], Any]] = None
+    # 5G active/locked check (Trino), from the IMSIs Smartcare returned. Optional.
+    retrieve_5g: Optional[Callable[[Any, Dict[str, Any]], Any]] = None
 
 
 # Frontend-facing per-system states (section 6 -- kept minimal & truthful).
@@ -306,6 +311,12 @@ def build_callflow_plan(sources: DataSources, timeouts: Optional[Timeouts] = Non
                  lambda ctx, d: sources.analyze_voice(d[T_VOICE_GET], None, ctx),
                  deps=[T_VOICE_GET], timeout=to.analysis, label="Voice analysis"),
         ]
+    # 5G active/locked: needs the complainants' IMSIs, which come from Smartcare.
+    # Reported in details.five_g only; it does not change any system status.
+    if sources.retrieve_5g is not None:
+        plan.append(Task(T_FIVEG_GET, lambda ctx, d: sources.retrieve_5g(d[T_SMARTCARE], ctx),
+                         deps=[T_SMARTCARE], timeout=to.retrieval,
+                         label="5G active/locked retrieval (Trino)"))
     return plan
 
 
@@ -570,6 +581,10 @@ def default_sources() -> DataSources:
     def analyze_voice(voice_raw, smartcare, ctx):
         return VoiceAnalyzer(log=ctx.get("request_logger")).analyze(voice_raw, smartcare, ctx)
 
+    def retrieve_5g(smartcare, ctx):
+        from ..services.five_g_service import retrieve_five_g_status
+        return retrieve_five_g_status(smartcare, ctx)
+
     return DataSources(
         get_cells=get_cells,
         fetch_smartcare=fetch_smartcare,
@@ -584,6 +599,7 @@ def default_sources() -> DataSources:
         analyze_splunk=analyze_splunk,
         retrieve_voice=retrieve_voice,
         analyze_voice=analyze_voice,
+        retrieve_5g=retrieve_5g,
     )
 
 

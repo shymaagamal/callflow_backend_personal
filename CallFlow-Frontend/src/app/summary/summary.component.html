@@ -415,6 +415,55 @@
             </ng-container>
           </div>
         </div>
+
+        <!-- 5G setting (Smartcare 5g_active_locked): flag per complainant IMSI and
+             complaint day, from the same orchestrated job (details.five_g). -->
+        <div class="row g-3 mt-1" *ngIf="!nciMode">
+          <div class="col-md-11 chart-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="mb-0 fs-5">5G Setting (Active / Locked)</h6>
+              <span class="text-muted small" *ngIf="fiveGDetails?.days?.length">
+                Days checked: {{ fiveGDetails?.days?.join(', ') }}
+              </span>
+            </div>
+            <div *ngIf="fiveGState === 'loading'" class="text-center text-muted p-4">
+              <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+              Waiting for Smartcare IMSIs, then checking the 5G setting…
+            </div>
+            <div *ngIf="fiveGState === 'error'" class="text-center text-danger p-4 fs-6">
+              ❌ {{ fiveGMessage }}
+            </div>
+            <div *ngIf="fiveGState === 'empty'" class="text-center text-muted p-4 fs-6">
+              {{ fiveGMessage }}
+            </div>
+            <ng-container *ngIf="fiveGState === 'data'">
+              <div class="text-muted small mb-2">
+                IMSI found for {{ fiveGDetails?.imsi_found ?? 0 }} of {{ fiveGDetails?.complainants ?? 0 }} complainant(s).
+              </div>
+              <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                <table class="table table-sm table-striped align-middle mb-0">
+                  <thead class="table-light" style="position: sticky; top: 0;">
+                    <tr><th>MSISDN</th><th>IMSI</th><th>Date</th><th>Flag</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let r of (fiveGDetails?.rows || []) | slice:0:FIVE_G_TABLE_MAX_ROWS">
+                      <td>{{ r.msisdn || '—' }}</td>
+                      <td>{{ r.imsi }}</td>
+                      <td>{{ r.date ?? 'N/A' }}</td>
+                      <td>{{ fiveGFlagLabel(r.flag) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="text-muted small mt-1" *ngIf="(fiveGDetails?.rows?.length || 0) > FIVE_G_TABLE_MAX_ROWS">
+                Showing {{ FIVE_G_TABLE_MAX_ROWS }} of {{ fiveGDetails?.rows?.length }} rows.
+              </div>
+            </ng-container>
+            <div class="text-muted small mt-1" *ngIf="fiveGDetails?.no_imsi?.length">
+              No IMSI in Smartcare for: {{ fiveGDetails?.no_imsi?.join(', ') }}
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- ROOT CAUSES TAB CONTENT -->

@@ -40,7 +40,7 @@ from .job_base import JobBackedAPIView
 from ..jobs import job_manager
 from ..orchestration.pipeline import (
     default_sources, run_callflow_analysis, TASK_SYSTEM, TASK_DEPS, FILE_SYSTEMS,
-    TRINO_FRAME_KEY, rollup_all, classify_overall,
+    TRINO_FRAME_KEY, rollup_all, classify_overall, T_FIVEG_GET,
 )
 from ..orchestration import rca_files as rf
 from ..orchestration import cell_resolution as cr
@@ -176,6 +176,7 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
             "abnormal": {"npp": [], "splunk": [], "viavi": [], "voice": []},
             "states": {},   # per-system {state, message, analysis_run, ...}
             "voice": None,  # Voice category: ENIQ KPI tables + threshold results
+            "five_g": None,  # 5G active/locked flag of the complainants (Trino)
         }
         details_lock = threading.Lock()
         # Holders for the one-source-of-truth remedy filtering (affected cells ->
@@ -189,6 +190,7 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 "abnormal": {k: list(v) for k, v in details["abnormal"].items()},
                 "states": dict(details["states"]),
                 "voice": details["voice"],
+                "five_g": details["five_g"],
             })
 
         def set_smartcare_metrics(shaped):
@@ -257,8 +259,14 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                 details["voice"] = voice
                 push_details()
 
+        def set_five_g(five_g):
+            with details_lock:
+                details["five_g"] = five_g
+                push_details()
+
         detail_sinks = {
             "voice": set_voice,
+            "five_g": set_five_g,
             "smartcare": set_smartcare_metrics,
             "remedy_full": set_remedy_full,
             "npp": set_npp_details,
@@ -344,6 +352,10 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                     duration = task_ended_at[task_name] - task_started_at[task_name]
                 tlog.event(sysname, task_name, status, duration=duration)
                 push_job()
+            if task_name == T_FIVEG_GET and status in ("FAILED", "TIMEOUT", "SKIPPED"):
+                set_five_g({"state": "FAILED", "rows": [], "message": (
+                    "Smartcare returned no data, so the complainants' IMSIs are unknown."
+                    if status == "SKIPPED" else f"5G active/locked query {status.lower()} on Trino.")})
 
         result = run_callflow_analysis(
             context, sources=sources,
@@ -653,6 +665,21 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
                     return orig_voice_get(dict(ctx, voice_progress=progress))
 
                 sources.retrieve_voice = wrapped_voice_retrieval
+
+        # 5G active/locked: push the result to the job as soon as it arrives.
+        if sources.retrieve_5g is not None:
+            orig_5g_get = sources.retrieve_5g
+
+            def wrapped_5g_retrieval(smartcare, ctx):
+                out = orig_5g_get(smartcare, ctx)
+                if detail_sinks.get("five_g"):
+                    detail_sinks["five_g"](out)
+                tlog.event("five_g", "five_g_result", out.get("state", "?"),
+                           detail="rows=%d no_imsi=%d" % (len(out.get("rows") or []),
+                                                          len(out.get("no_imsi") or [])))
+                return out
+
+            sources.retrieve_5g = wrapped_5g_retrieval
         return sources
 
     @staticmethod

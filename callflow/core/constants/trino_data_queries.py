@@ -4,7 +4,12 @@ SUM(cast(S1MME_ATTACH_FAIL_TIMES as integer)) AS S1MME_ATTACH_FAIL_TIMES,
 SUM(cast(TAU_REQ_TIMES as integer)) AS TAU_REQ_TIMES,
 SUM(cast(TAU_FAIL_TIMES as integer)) AS TAU_FAIL_TIMES,
 SUM(cast(S1MME_AUTHENTICATION_REQ_TIMES as integer)) AS S1MME_AUTHENTICATION_REQ_TIMES,
-SUM(cast(S1MME_AUTHENTICATION_FAIL_TIMES as integer)) AS S1MME_AUTHENTICATION_FAIL_TIMES
+SUM(cast(S1MME_AUTHENTICATION_FAIL_TIMES as integer)) AS S1MME_AUTHENTICATION_FAIL_TIMES,
+-- 5G (NSA) attach: an E-RAB Modification Indication succeeded in the period
+CASE
+    WHEN SUM(cast(erab_modify_indication_succ_times as integer)) > 0 THEN 'Yes'
+    ELSE 'No'
+END AS "5G_Attached_Flag"
 from clickhouse.e2e.BKPI_SIGNAL_S1MME_CISAI_15MIN a
 left join HIVE.SMARTCARE.DIM_PSSAE_SIG_TRANS_CAUSE b
 on a.PS_SIG_FAILCAUSE =

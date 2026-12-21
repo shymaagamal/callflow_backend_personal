@@ -5,7 +5,7 @@ import { JobStatus } from '../services/job-polling.service';
 import { Subscription } from 'rxjs';
 import {
   OrchestrationService, OrchestratedJob, SystemStatus, RcaReadiness, DashboardValues,
-  SummaryCards, SummaryCard, VoiceDetails,
+  SummaryCards, SummaryCard, VoiceDetails, FiveGDetails,
 } from '../services/orchestration.service';
 
 // notAvailable: the card's data source does not exist in this context (NCI mode).
@@ -181,6 +181,13 @@ export class SummaryComponent implements OnInit, OnDestroy {
     error: null
   }
 };
+
+  // ── 5G setting (Smartcare 5g_active_locked) — from job.details.five_g ──
+  fiveGDetails: FiveGDetails | null = null;
+  readonly FIVE_G_TABLE_MAX_ROWS = 100;
+  // Meaning of each flag value, shown next to the raw value. Fill in once the
+  // values are confirmed (e.g. '1': '5G closed in phone settings').
+  readonly FIVE_G_FLAG_LABELS: { [flag: string]: string } = {};
 
   // ── Voice KPI Analysis (ENIQ) — from job.details.voice / abnormal.voice ──
   voiceDetails: VoiceDetails | null = null;
@@ -457,6 +464,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
     this.No_Abnormal_Data_Message = '';
     this.Splunk_Other_Nodes = [];
     this.voiceDetails = null;
+    this.fiveGDetails = null;
     this.voiceChartData = [];
     this.voiceThresholdRows = [];
     this.pollError = null;
@@ -625,6 +633,9 @@ export class SummaryComponent implements OnInit, OnDestroy {
           this.abnormalRawSig = sig;
           this.Abnormal_Kpis_RawData = raw;
         }
+      }
+      if (d.five_g !== undefined) {
+        this.fiveGDetails = d.five_g || null;
       }
       if (d.voice !== undefined) {
         this.applyVoiceDetails(d.voice || null, d.abnormal?.voice || []);
@@ -1218,6 +1229,27 @@ export class SummaryComponent implements OnInit, OnDestroy {
       default:
         return '';
     }
+  }
+
+  /** loading | error | empty | data — drives the 5G setting card. */
+  get fiveGState(): 'loading' | 'error' | 'empty' | 'data' {
+    const g = this.fiveGDetails;
+    if (!g) {
+      // The 5G task reports even when it fails; a finished job without it means it never ran.
+      return this.jobStatus === 'DONE' || this.jobStatus === 'FAILED' || this.pollError ? 'error' : 'loading';
+    }
+    if (g.state === 'FAILED') return 'error';
+    return (g.rows || []).length ? 'data' : 'empty';
+  }
+
+  get fiveGMessage(): string {
+    return this.fiveGDetails?.message || 'The 5G setting check did not run for this request.';
+  }
+
+  fiveGFlagLabel(flag: string | null): string {
+    if (flag === null || flag === undefined) return 'N/A';
+    const label = this.FIVE_G_FLAG_LABELS[String(flag)];
+    return label ? `${flag} (${label})` : String(flag);
   }
 
   /** "4 of 12 ENIQ queries done" while live Voice results are shown; '' once complete. */

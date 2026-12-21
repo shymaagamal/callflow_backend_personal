@@ -363,9 +363,18 @@ def process_smartcare_data(nodes_data: pd.DataFrame, complain_type: str, ts: str
             "metrics": {},
             "packetNodes": {},
             "suspected_cells_raw": None,
+            "imsi_by_msisdn": {},
         }
 
     nodes_data = convert_java_types(nodes_data)
+    # IMSI per complainant (for the 5G active/locked check), read before the
+    # Data aggregation drops rows without a cell name.
+    try:
+        from .five_g_service import imsi_by_msisdn
+        imsi_map = imsi_by_msisdn(nodes_data)
+    except Exception as e:
+        logger.warning(f"[SMARTCARE] IMSI mapping failed: {e}")
+        imsi_map = {}
     metrics = {}
     packetNodes = {}
     suspected_cells_raw = {}
@@ -398,6 +407,7 @@ def process_smartcare_data(nodes_data: pd.DataFrame, complain_type: str, ts: str
         "metrics": metrics,
         "packetNodes": packetNodes,
         "suspected_cells_raw": suspected_cells_raw,
+        "imsi_by_msisdn": imsi_map,
     }
 def fetch_smartcare_nodes_data(
     msisdn_list,

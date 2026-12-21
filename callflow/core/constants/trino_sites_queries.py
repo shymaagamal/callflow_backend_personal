@@ -27,7 +27,11 @@
 # ("'NoneType' object has no attribute 'total_seconds'").
 trino_s1mme_recent_15min = """SELECT
     CAST(a.STARTTIME AS BIGINT) AS Time,
-    a.Site_Logical_Name AS Site_Logical_Name,
+    a.Site_Logical_Name AS Site_Logical_Name,   
+    CASE 
+        WHEN SUM(erab_modify_indication_succ_times) > 0 THEN 'Yes' 
+        ELSE 'No' 
+    END AS "5G_Attched_Flage", 
     SUM(S1MME_ATTACH_REQ_TIMES) AS ATTACH_REQ_TIMES,
     SUM(S1MME_ATTACH_FAIL_TIMES) AS ATTACH_FAIL_TIMES,
     SUM(TAU_REQ_TIMES) AS TAU_REQ_TIMES,
