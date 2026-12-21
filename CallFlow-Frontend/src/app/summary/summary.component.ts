@@ -535,7 +535,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
     this.rcaReadiness = rca.status;
     this.rcaFileStatuses = rca.files || {};
     this.rcaReady = rca.status === 'READY' || rca.status === 'PARTIAL';
-    this.rcaFilesUrl = rca.rca_files_url;
+    this.rcaFilesUrl = this.orchestration.toBackendUrl(rca.rca_files_url);
     if (!this.rcaReady) return;
     this.RootCause_Payload = {
       request_id: job.result?.request_id || this.request_id,
@@ -554,7 +554,8 @@ export class SummaryComponent implements OnInit, OnDestroy {
         this.rcaReadiness = rca.status;
         this.rcaFileStatuses = rca.files || {};
         this.rcaReady = rca.status === 'READY' || rca.status === 'PARTIAL';
-        this.rcaFilesUrl = rca.rca_files_url || this.orchestration.rcaFilesUrl(requestId);
+        // Full URL on the configured backend, so the RCA tool fetches from the same server.
+        this.rcaFilesUrl = this.orchestration.toBackendUrl(rca.rca_files_url || this.orchestration.rcaFilesUrl(requestId));
         if (this.rcaReady) {
           // Give the RCA iframe the request-scoped file URL so it loads the
           // right request's files, only once they exist.

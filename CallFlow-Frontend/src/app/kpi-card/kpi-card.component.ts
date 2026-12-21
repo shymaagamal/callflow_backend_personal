@@ -10,4 +10,9 @@ export class KpiCardComponent {
   @Input() kpi!: KpiItem;
 @Input() index!: number;
 
+  /** Rank of a status name in the card's labels (colour class); -1 when unknown. */
+  statusRank(label?: string): number {
+    return (this.kpi?.statusLabels || []).indexOf(label || '');
+  }
+
 }

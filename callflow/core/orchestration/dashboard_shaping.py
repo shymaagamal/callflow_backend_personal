@@ -27,6 +27,10 @@ import re
 from typing import Any, Callable, Dict, List, Optional
 
 
+# Viavi site status by rank (same order as KPIAnalyzer.VIAVI_STATUS_RANK).
+VIAVI_STATUS_LABELS = ("Total Clean", "Clean", "Violating", "Down")
+
+
 def _num(x):
     if x is None or x == "":
         return None
@@ -182,7 +186,7 @@ def shape_viavi_abnormal(
         impacted = customers_per_cell.get(matched_cell, 0) if matched_cell else 0
         degraded = []
         for kpi_name, k in (details.get("kpis") or {}).items():
-            degraded.append({
+            entry = {
                 "name": name_map.get(kpi_name, kpi_name),
                 "current_value": _num(k.get("current_value")),
                 "previous_value": _num(k.get("previous_value")),
@@ -191,7 +195,16 @@ def shape_viavi_abnormal(
                 "message": k.get("message") or k.get("insight_message") or "",
                 "kpi_data": kpi_series(flwid, kpi_name) if kpi_series else [],
                 "site_name": search_key,
-            })
+            }
+            if kpi_name == "status":
+                # Text alarm: kpi_data values are status ranks; value_labels[rank] names them.
+                entry.update({
+                    "kpi_key": "status",
+                    "status": k.get("status"),
+                    "worst_kpi": k.get("worst_kpi"),
+                    "value_labels": list(VIAVI_STATUS_LABELS),
+                })
+            degraded.append(entry)
         row = {
             "site_name": search_key,
             "system": "Viavi",

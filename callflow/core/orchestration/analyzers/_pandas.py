@@ -68,8 +68,16 @@ def viavi_series_provider(raw_df, ctx):
             sub = raw_df[raw_df["FLWID"] == flwid].copy()
             if "PERIOD_TIMESTAMP" in sub.columns:
                 sub["PERIOD_TIMESTAMP"] = pd.to_datetime(sub["PERIOD_TIMESTAMP"], errors="coerce")
-            # The site-status alarm is text ("Total Clean", ...): chart its numeric tier.
-            col = "tier" if kpi == "status" and "tier" in sub.columns else kpi
+            col = kpi
+            if kpi == "status" and "status" in sub.columns:
+                # The site-status alarm is text: chart its rank (Total Clean 0, Clean 1,
+                # Violating 2, Down 3 - the analyzer's order), so Down intervals are kept.
+                from ...services.kpi_analyzer import KPIAnalyzer
+                rank = KPIAnalyzer.VIAVI_STATUS_RANK
+                col = "_status_rank"
+                sub[col] = sub["status"].map(
+                    lambda v: None if v is None or v != v else rank.get(str(v), 2))
+                sub[col] = pd.to_numeric(sub[col], errors="coerce")
             return build_time_series(sub, col, "PERIOD_TIMESTAMP", start, end)
         except Exception:
             return []

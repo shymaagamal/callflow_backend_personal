@@ -18,6 +18,17 @@ export interface KpiItem {
   // baseline: number;      // 98.0
   series: number[];      // 🔥 line chart data
   timestamps?: string[];
+  // Status KPIs (e.g. Viavi Site Status): shown as a status timeline, not a line.
+  displayValue?: string;
+  statusPoints?: StatusPoint[];
+  statusLabels?: string[];
+  detail?: string;
+}
+
+export interface StatusPoint {
+  time: string;    // formatted interval start
+  rank: number;    // index into statusLabels (0 = best)
+  label: string;   // status name
 }
 
 export type KpiChartOptions = {

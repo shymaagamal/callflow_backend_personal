@@ -6,6 +6,30 @@
   </div>
 
   <!-- KPI Value -->
+  <ng-container *ngIf="kpi.statusLabels?.length; else numericKpi">
+    <!-- Status KPI (e.g. Viavi Site Status): worst status + one block per interval -->
+    <div class="kpi-value status-value" [ngClass]="'rank-' + statusRank(kpi.displayValue)">
+      {{ kpi.displayValue || 'N/A' }}
+    </div>
+    <div *ngIf="kpi.detail" class="status-detail">{{ kpi.detail }}</div>
+    <div *ngIf="kpi.statusPoints?.length; else noStatus" class="status-strip">
+      <span *ngFor="let p of kpi.statusPoints" class="status-cell" [ngClass]="'rank-' + p.rank"
+        [title]="p.time + ' · ' + p.label"></span>
+    </div>
+    <div *ngIf="kpi.statusPoints?.length" class="status-axis">
+      <span>{{ kpi.statusPoints![0].time }}</span>
+      <span>{{ kpi.statusPoints![kpi.statusPoints!.length - 1].time }}</span>
+    </div>
+    <div class="status-legend">
+      <span *ngFor="let l of kpi.statusLabels; let r = index">
+        <i class="status-cell" [ngClass]="'rank-' + r"></i>{{ l }}
+      </span>
+    </div>
+    <ng-template #noStatus>
+      <div class="text-muted small text-center py-3">No status data</div>
+    </ng-template>
+  </ng-container>
+  <ng-template #numericKpi>
      <div class="kpi-value">
     {{ kpi.value }}
   </div>
@@ -24,6 +48,7 @@
     [timestamps]="kpi.timestamps"
     [index]="index">
   </app-kpi-line-chart>
+  </ng-template>
 
   <!-- Baseline -->
   <!-- <div class="baseline">

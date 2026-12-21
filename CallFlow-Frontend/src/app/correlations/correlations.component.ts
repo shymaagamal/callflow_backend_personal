@@ -291,6 +291,40 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
     // ];
   }
 
+  /** Status KPI card: worst status as the value, every interval on a status timeline. */
+  private prepareStatusKpi(item: any, kpi: any) {
+    const labels: string[] = kpi.value_labels.map((l: any) => String(l));
+    const points = (kpi.kpi_data || [])
+      .map((x: any) => {
+        const date = new Date(x?.datetime);
+        const rank = Math.round(Number(x?.value));
+        if (isNaN(date.getTime()) || !Number.isFinite(rank)) return null;
+        const r = Math.min(Math.max(rank, 0), labels.length - 1);
+        const time = date.toLocaleString('en-CA', {
+          timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hour12: true
+        }).replace(',', '');
+        return { time, rank: r, label: labels[r] };
+      })
+      .filter((p: any) => p !== null);
+    const worstRank = points.reduce((m: number, p: any) => Math.max(m, p.rank), 0);
+    const status = kpi.status || (points.length ? labels[worstRank] : '');
+    const bad = Number(kpi.current_value || 0);
+    const detail = `${bad} interval(s) not ${labels[0]} in the analysis window`
+      + (kpi.worst_kpi && kpi.worst_kpi !== status ? ` · worst KPI ${kpi.worst_kpi}` : '');
+    return {
+      kpiName: kpi.name,
+      value: bad,              // sort key: intervals out of the clean state
+      displayValue: status,
+      anomalies: item.cell_name || item.site_name || item.node || item.Kpi_Column,
+      series: [],
+      timestamps: [],
+      statusPoints: points,
+      statusLabels: labels,
+      detail,
+    };
+  }
+
   onSystemChange() {
     this.kpisData = this.prepareAbnormalKpiChartData(
       this.Abnormal_Kpis_RawData
@@ -311,6 +345,12 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
     const degraded = item.degraded_kpis || [];
 
     degraded.forEach((kpi: any) => {
+
+      // Text status KPI (Viavi Site Status): values are ranks into value_labels.
+      if (Array.isArray(kpi.value_labels) && kpi.value_labels.length) {
+        result.push(this.prepareStatusKpi(item, kpi));
+        return;
+      }
 
       const hourlyMap = new Map<string, number[]>();
 
@@ -376,7 +416,7 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
   const capped = result.slice(0, this.MAX_KPI_CARDS);
   this.truncatedKpiCount = Math.max(0, this.totalKpiCount - capped.length);
 
-  const withTrend = result.filter(r => r.series.length > 0).length;
+  const withTrend = result.filter(r => r.series.length > 0 || r.statusPoints?.length > 0).length;
   console.debug(`[CORRELATIONS] system=${systemKey} kpis=${this.totalKpiCount} ` +
     `with_trend_data=${withTrend} without=${this.totalKpiCount - withTrend}`);
   if (this.totalKpiCount > 0 && withTrend === 0) {

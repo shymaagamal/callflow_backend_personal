@@ -180,4 +180,9 @@ export class OrchestrationService {
   rcaFilesUrl(requestId: string): string {
     return `${this.base}/analysis/${requestId}/rca-files`;
   }
+
+  /** A backend path ('/callflow/api/...') as a full URL on the configured backend (apiUrl). */
+  toBackendUrl(url: string): string {
+    return url && url.startsWith('/') ? `${this.apiUrl}${url}` : url;
+  }
 }
