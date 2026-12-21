@@ -49,7 +49,10 @@ class NppAnalyzer:
         return KPIAnalyzer().analyze_npp(
             npp_raw, ctx.get("analyzer_freq", "1H"),
             qtr["current_start"], qtr["current_end"],
-            qtr["prev_start_1day"], qtr["prev_end_1day"], ctx.get("ts", ""),"site"
+            qtr["prev_start_1day"], qtr["prev_end_1day"], ctx.get("ts", ""),
+            # Same entity NPP was fetched at ("cell" for the portal): customer counts,
+            # hub/TAC/LAC enrichment, trend charts and the UI are all keyed by cell.
+            ctx.get("npp_entity_type", "cell"),
         )
 
     def _enrich(self, smartcare, affected_list, ctx, counts=None) -> Dict[str, Any]:
