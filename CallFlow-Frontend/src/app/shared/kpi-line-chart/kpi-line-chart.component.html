@@ -1,6 +1,7 @@
 <div class="kpi-chart-container">
+  <div *ngIf="!series?.length" class="text-muted small text-center py-3">No trend data</div>
   <apx-chart
-    *ngIf="chartOptions?.series?.length"
+    *ngIf="series?.length && chartOptions?.series?.length"
     [series]="chartOptions.series!"
     [chart]="chartOptions.chart!"
     [stroke]="chartOptions.stroke!"

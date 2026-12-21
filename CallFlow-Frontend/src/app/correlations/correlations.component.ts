@@ -317,7 +317,8 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
       // 🔹 GROUP BY HOUR
       (kpi.kpi_data || []).forEach((x: any) => {
 
-        const date = new Date(x.datetime);
+        const date = new Date(x?.datetime);
+        if (isNaN(date.getTime())) return;   // skip a malformed point, never break the grid
 
         // Normalize to start of hour (UTC)
         date.setUTCMinutes(0, 0, 0);
@@ -375,7 +376,13 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
   const capped = result.slice(0, this.MAX_KPI_CARDS);
   this.truncatedKpiCount = Math.max(0, this.totalKpiCount - capped.length);
 
-  console.log('result in abnormal', capped.length, 'of', this.totalKpiCount);
+  const withTrend = result.filter(r => r.series.length > 0).length;
+  console.debug(`[CORRELATIONS] system=${systemKey} kpis=${this.totalKpiCount} ` +
+    `with_trend_data=${withTrend} without=${this.totalKpiCount - withTrend}`);
+  if (this.totalKpiCount > 0 && withTrend === 0) {
+    console.warn(`[CORRELATIONS] system=${systemKey}: the backend sent no kpi_data for any ` +
+      `abnormal KPI (details.abnormal.${systemKey}[*].degraded_kpis[*].kpi_data is empty)`);
+  }
 
   return capped;
 }
