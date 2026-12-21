@@ -56,14 +56,13 @@ export class KpiLineChartComponent {
   public chartOptions!: Partial<KpiChartOptions>;
 
   ngOnInit() {
-    this.initializeChart();
+    if (!this.chartOptions) this.initializeChart();
   }
 
   ngOnChanges() {
-    if (this.series?.length) {
-      this.initializeChart();
-      console.log('Time', this.timestamps)
-    }
+    // Rebuild on every input change (an empty series included) so the line
+    // never keeps a previous KPI's points.
+    this.initializeChart();
   }
 
 
@@ -79,12 +78,18 @@ export class KpiLineChartComponent {
 
     const hexColor = this.colors[this.index % this.colors.length];
 
+    // Numeric strings -> numbers; null / NaN -> null (a gap, never a fake 0).
+    const values = (Array.isArray(this.series) ? this.series : []).map((v: any) => {
+      const n = v === null || v === undefined || v === '' ? NaN : Number(v);
+      return Number.isFinite(n) ? n : null;
+    }) as any[];
+
     const chartData = this.timestamps?.length
-      ? this.series.map((val, i) => ({
+      ? values.map((val, i) => ({
         x: this.timestamps![i],  // timestamp
         y: val                   // value
       }))
-      : this.series;
+      : values;
 
     this.chartOptions = {
       series: [{
@@ -145,4 +150,4 @@ tooltip: {
 
     };
   }
-}
+}

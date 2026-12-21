@@ -162,11 +162,12 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
       users: 25
     },
   ]
-  Select_Abnormal_System: any = 'Npp'
+  Select_Abnormal_System: any = 'NPP'
   Abnormal_System = [
     { label: 'Splunk', value: 'Splunk' },
     { label: 'NPP', value: 'NPP' },
     { label: 'Transmission', value: 'Viavi' },
+    { label: 'Voice (ENIQ)', value: 'Voice' },
   ];
   updateAbnormalChart() { }
   /**
@@ -185,7 +186,7 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
      * 
      */
   initializeKPIs(): void {
-    this.Select_Abnormal_System = 'NPP'
+    // Keep the user's system choice when new data streams in (default: NPP).
     this.kpisData = this.prepareAbnormalKpiChartData(
       this.Abnormal_Kpis_RawData
     );
@@ -357,7 +358,7 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
       result.push({
         kpiName: kpi.name,
         value: Number(kpi.current_value || 0),
-        anomalies: item.cell_name || item.site_name || item.Kpi_Column,
+        anomalies: item.cell_name || item.site_name || item.node || item.Kpi_Column,
         series,
         timestamps
       });
@@ -425,4 +426,4 @@ export class CorrelationsComponent   implements OnInit, OnChanges{
 
   //   return result;
   // }
-}
+}

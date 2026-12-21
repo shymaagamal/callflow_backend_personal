@@ -44,6 +44,19 @@ export interface AbnormalBuckets {
   npp: any[];
   splunk: any[];
   viavi: any[];
+  voice?: any[];   // Voice (ENIQ) abnormal nodes: [{site_name: node, node, degraded_kpis}]
+}
+
+/** details.voice: Voice (ENIQ) KPI analysis, streamed by the backend voice task. */
+export interface VoiceDetails {
+  category?: string;                 // 'Voice'
+  state?: string;                    // NOT_APPLICABLE | NOT_RUN | SUCCESS_* | NO_DATA
+  summary?: { [key: string]: any };  // entities_analyzed, affected_count, kpis_calculated, ...
+  rules?: any[];                     // one per Voice threshold row: kpi, threshold, status, ...
+  thresholds?: any[];                // one per node x KPI: current/previous value, abnormal, ...
+  outputs?: any[];                   // per-query KPI tables
+  queries?: any[];                   // per-query ENIQ status
+  windows?: { [name: string]: string[] };
 }
 
 export interface SystemAnalysisState {
@@ -61,6 +74,7 @@ export interface OrchestrationDetails {
   npp_data?: any | null;                 // affected_cells_details, affected_metrics, ...
   abnormal?: AbnormalBuckets;            // chart-ready arrays per system
   states?: { [system: string]: SystemAnalysisState };  // explicit analysis states
+  voice?: VoiceDetails | null;           // Voice (ENIQ) KPI analysis (Voice complaints)
 }
 
 // Per-card progressive readiness, computed by the backend from each card's REAL
@@ -166,4 +180,4 @@ export class OrchestrationService {
   rcaFilesUrl(requestId: string): string {
     return `${this.base}/analysis/${requestId}/rca-files`;
   }
-}
+}

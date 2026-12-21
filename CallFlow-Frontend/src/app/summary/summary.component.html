@@ -61,7 +61,7 @@
           </div>
 
           <div class="system-status-grid">
-            <div class="system-status-row d-flex align-items-center gap-2 mb-1" *ngFor="let row of systemRows">
+            <div class="system-status-row d-flex align-items-center gap-2 mb-1" *ngFor="let row of visibleSystemRows">
               <span [ngSwitch]="row.status" style="width:1.5rem; display:inline-block; text-align:center">
                 <span *ngSwitchCase="'COMPLETED'" style="color:#16a34a">✓</span>
                 <span *ngSwitchCase="'PROCESSING'">⏳</span>
@@ -285,6 +285,17 @@
                 [error]="abnormalJobs.viavi.error">
               </app-job-status-card>
 
+              <app-job-status-card
+                *ngIf="abnormalSystemKeys.includes('voice')"
+                layout="card"
+                system="voice"
+                label="Voice KPIs (ENIQ)"
+                [status]="$any(abnormalJobs.voice.status)"
+                [step]="abnormalJobs.voice.step"
+                [progress]="abnormalJobs.voice.progress"
+                [error]="abnormalJobs.voice.error">
+              </app-job-status-card>
+
             </div>
             <!-- ✅ No Data Message -->
             <div *ngIf="No_Abnormal_Data_Message && Abnormal_Kpis_Data?.length === 0"
@@ -295,7 +306,7 @@
             <app-bar-chart *ngIf="Abnormal_Kpis_Data?.length > 0" [title]="''"
               [data]="Abnormal_Kpis_Data" [yAxisLabel]="abnormalYAxisLabel" [showLegend]="false"
               [Abnormal_KPIs_Legend]="true" Colwidth="40px" [horizontal_option]="false" [barRadius]="4"
-              [showValueAtEnd]="false" [enableAbnormalTooltip]="true">
+              [showValueAtEnd]="false" [enableAbnormalTooltip]="true" [valueLabel]="abnormalValueLabel">
             </app-bar-chart>
 
             <!-- Splunk alarms on core nodes NOT linked to these customers: kept
@@ -321,6 +332,83 @@
               </table>
             </div>
 
+          </div>
+        </div>
+
+        <!-- Voice KPI Analysis (ENIQ): Voice complaints only. Data comes from the
+             same orchestrated job (details.voice + details.abnormal.voice). -->
+        <div class="row g-3 mt-1" *ngIf="isVoiceComplaint && !nciMode">
+          <div class="col-md-11 chart-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="mb-0 fs-5">Voice KPI Analysis (ENIQ)</h6>
+              <span class="text-muted small" *ngIf="voiceWindow">
+                Complaint window {{ voiceWindow[0] }} → {{ voiceWindow[1] }}, compared with the same window one day earlier
+              </span>
+            </div>
+
+            <!-- Loading -->
+            <div *ngIf="voiceSectionState === 'loading'" class="text-center text-muted p-4">
+              <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+              Calculating Voice KPIs from ENIQ…
+            </div>
+
+            <!-- Error / not applicable / empty -->
+            <div *ngIf="voiceSectionState === 'error'" class="text-center text-danger p-4 fs-6">
+              ❌ {{ voiceMessage }}
+            </div>
+            <div *ngIf="voiceSectionState === 'notApplicable' || voiceSectionState === 'empty'"
+              class="text-center text-muted p-4 fs-6">
+              {{ voiceMessage }}
+            </div>
+
+            <!-- Results -->
+            <ng-container *ngIf="voiceSectionState === 'data'">
+              <div class="d-flex flex-wrap gap-4 mb-3">
+                <div><div class="text-muted small">Nodes evaluated</div>
+                  <div class="fs-5 fw-semibold">{{ voiceSummary['entities_analyzed'] ?? '—' }}</div></div>
+                <div><div class="text-muted small">Nodes with abnormal KPIs</div>
+                  <div class="fs-5 fw-semibold text-danger">{{ voiceSummary['affected_count'] ?? '—' }}</div></div>
+                <div><div class="text-muted small">Abnormal KPI results</div>
+                  <div class="fs-5 fw-semibold">{{ voiceSummary['abnormal_kpi_count'] ?? '—' }}</div></div>
+                <div><div class="text-muted small">KPIs calculated / failed</div>
+                  <div class="fs-5 fw-semibold">{{ voiceSummary['kpis_calculated'] ?? '—' }} / {{ voiceSummary['kpis_failed'] ?? '—' }}</div></div>
+              </div>
+
+              <div *ngIf="voiceChartData.length === 0" class="text-center text-muted p-3 fs-6">
+                ✓ All {{ voiceSummary['entities_analyzed'] ?? '' }} evaluated nodes are within the Voice thresholds.
+              </div>
+              <app-bar-chart *ngIf="voiceChartData.length > 0" [title]="'Abnormal Voice KPIs per node'"
+                [data]="voiceChartData" [yAxisLabel]="'No. of abnormal KPIs'" [valueLabel]="'Abnormal KPIs'"
+                [showLegend]="false" [Abnormal_KPIs_Legend]="false" Colwidth="40px" [horizontal_option]="false"
+                [barRadius]="4" [enableAbnormalTooltip]="true">
+              </app-bar-chart>
+
+              <div class="mt-3" style="max-height:360px; overflow:auto;">
+                <table class="table table-sm mb-0">
+                  <thead>
+                    <tr><th>Node</th><th>KPI</th><th>Current</th><th>Baseline (−1 day)</th>
+                      <th>Deviation %</th><th>Threshold</th><th>Result</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let r of voiceThresholdRows | slice:0:VOICE_TABLE_MAX_ROWS" [class.table-danger]="r.abnormal">
+                      <td>{{ r.node }}</td>
+                      <td>{{ r.kpi }}</td>
+                      <td>{{ r.current ?? 'N/A' }}</td>
+                      <td>{{ r.previous ?? 'N/A' }}</td>
+                      <td>{{ r.deviation ?? '—' }}</td>
+                      <td>{{ r.threshold }}</td>
+                      <td [attr.title]="r.message">{{ r.abnormal ? 'Abnormal' : 'OK' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="text-muted small mt-1" *ngIf="voiceThresholdRows.length > VOICE_TABLE_MAX_ROWS">
+                Showing {{ VOICE_TABLE_MAX_ROWS }} of {{ voiceThresholdRows.length }} results (abnormal first).
+              </div>
+              <div class="text-muted small mt-1" *ngIf="voiceRulesNotEvaluated > 0">
+                {{ voiceRulesNotEvaluated }} Voice threshold rule(s) could not be evaluated (no ENIQ data or no KPI mapping).
+              </div>
+            </ng-container>
           </div>
         </div>
       </div>

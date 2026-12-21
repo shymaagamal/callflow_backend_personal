@@ -5,7 +5,7 @@ import { JobStatus } from '../services/job-polling.service';
 import { Subscription } from 'rxjs';
 import {
   OrchestrationService, OrchestratedJob, SystemStatus, RcaReadiness, DashboardValues,
-  SummaryCards, SummaryCard,
+  SummaryCards, SummaryCard, VoiceDetails,
 } from '../services/orchestration.service';
 
 // notAvailable: the card's data source does not exist in this context (NCI mode).
@@ -41,7 +41,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
   readonly NO_PERMISSION_MESSAGE = "You don't have permission to access this view.";
   nciSites: string[] = [];
   nciError: string | null = null;
-  private readonly NCI_UNAVAILABLE_SYSTEMS = ['smartcare', 'splunk'];
+  private readonly NCI_UNAVAILABLE_SYSTEMS = ['smartcare', 'splunk', 'voice'];
   private readonly NCI_UNAVAILABLE_CARDS = [
     'totalComplaints', 'citiesSpanned', 'handsetTypes',
     'hubsAffected', 'tacsLacsAffected', 'packetCoreNodes',
@@ -59,6 +59,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
     { key: 'splunk', label: 'Splunk', status: 'PENDING' },
     { key: 'viavi', label: 'Viavi (Transmission)', status: 'PENDING' },
     { key: 'remedy', label: 'Remedy', status: 'PENDING' },
+    { key: 'voice', label: 'Voice KPIs (ENIQ)', status: 'PENDING' },
   ];
 
   rcaReadiness: RcaReadiness = 'NOT_STARTED';
@@ -148,10 +149,11 @@ export class SummaryComponent implements OnInit, OnDestroy {
  
   // --- Progress bar values 
 
-  systemStatus = {
+  systemStatus: { [system: string]: string } = {
   npp: 'loading',     // loading | success | failed
   splunk: 'loading',
-  viavi: 'loading'
+  viavi: 'loading',
+  voice: 'loading',
 };
   abnormalJobs: { [key: string]: AbnormalJobState } = {
   npp: {
@@ -171,8 +173,27 @@ export class SummaryComponent implements OnInit, OnDestroy {
     step: '',
     progress: 0,
     error: null
+  },
+  voice: {
+    status: 'PENDING',
+    step: '',
+    progress: 0,
+    error: null
   }
 };
+
+  // ── Voice KPI Analysis (ENIQ) — from job.details.voice / abnormal.voice ──
+  voiceDetails: VoiceDetails | null = null;
+  voiceChartData: any[] = [];       // [{label: node, value: abnormal KPI count, tooltipData}]
+  voiceThresholdRows: any[] = [];   // node x KPI threshold results, abnormal first
+  readonly VOICE_TABLE_MAX_ROWS = 50;
+  // Poll / job error shown by the chart panels (never swallowed).
+  pollError: string | null = null;
+  // Last applied payload signatures: charts are only rebuilt when THEIR data
+  // changed, not on every 1.5 s poll (stops destroy/re-create flicker).
+  private abnormalRawSig = '';
+  private abnormalChartSig = '';
+  private voiceSig = '';
   
   // ------------------
   Select_Packet_Node: any = 'GGSN'
@@ -275,6 +296,9 @@ export class SummaryComponent implements OnInit, OnDestroy {
     this.start_date = state.start_date;
     this.end_date = state.end_date;
     this.complain_type = state.payload?.Complain_Type || state.Complain_Type || 'Data';
+    if (this.isVoiceComplaint) {
+      this.Abnormal_System = [...this.Abnormal_System, { label: 'Voice (ENIQ)', value: 'Voice' }];
+    }
     if (this.Total_Complaints != null) {
       // Known immediately from the input -> seed so the card isn't stuck loading.
       this.dashboard = { ...this.dashboard, totalComplaints: this.Total_Complaints };
@@ -404,10 +428,17 @@ export class SummaryComponent implements OnInit, OnDestroy {
   private startOrchestration(requestId: string, jobsUrl?: string) {
     this.processing = true;
     this.Abnormal_Kpis_chart_Loading = true;
+    // A new request never shows (or mixes in) the previous request's chart data.
+    this.jobSub?.unsubscribe();
+    this.resetChartState();
 
     this.jobSub = this.orchestration.pollJob(requestId, jobsUrl).subscribe({
       next: (job) => this.applyJob(job),
       error: (err) => {
+        console.error(`[ANALYSIS] request_id=${requestId} polling failed`, err);
+        this.pollError = err?.status === 404
+          ? 'The analysis result was not found or has expired.'
+          : `Could not load the analysis results (${err?.status || 'network error'}${err?.error?.error ? ': ' + err.error.error : ''}).`;
         if (this.nciMode) {
           this.failNciSystems(err?.status === 404
             ? 'NCI result not found or expired' : (err?.error?.error || null));
@@ -419,7 +450,27 @@ export class SummaryComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Clear every chart input before tracking a (new) request. */
+  private resetChartState() {
+    this.Abnormal_Kpis_RawData = undefined;
+    this.Abnormal_Kpis_Data = [];
+    this.No_Abnormal_Data_Message = '';
+    this.Splunk_Other_Nodes = [];
+    this.voiceDetails = null;
+    this.voiceChartData = [];
+    this.voiceThresholdRows = [];
+    this.pollError = null;
+    this.abnormalRawSig = '';
+    this.abnormalChartSig = '';
+    this.voiceSig = '';
+  }
+
   private applyJob(job: OrchestratedJob) {
+    // Ignore a late response that belongs to another request (no data mixing).
+    if (!this.nciMode && job?.job_id && this.request_id && job.job_id !== this.request_id) {
+      console.warn(`[ANALYSIS] ignored job ${job.job_id}: tracking ${this.request_id}`);
+      return;
+    }
     this.jobStatus = job.status;
 
     // Update per-system rows from real backend status (never faked).
@@ -457,6 +508,10 @@ export class SummaryComponent implements OnInit, OnDestroy {
       this.overallStatus = job.result?.overall_status || (job.status === 'DONE' ? 'COMPLETED' : 'FAILED');
       this.hydrateDashboardFromResult(job);
       if (this.nciMode && job.status === 'FAILED') this.failNciSystems((job as any).error);
+      if (job.status === 'FAILED') {
+        this.pollError = `Analysis failed: ${job.error || 'unknown error'}`;
+        console.error(`[ANALYSIS] request_id=${this.request_id} job FAILED:`, job.error);
+      }
       // Now confirm RCA file readiness on its own lifecycle (section 15/18).
       // NCI: the stored result already says where that request's RCA files are.
       if (!this.nciMode) {
@@ -539,6 +594,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
       npp: this.abnormalSystemStatus('npp'),
       splunk: this.abnormalSystemStatus('splunk'),
       viavi: this.abnormalSystemStatus('viavi'),
+      voice: this.abnormalSystemStatus('voice'),
     };
 
     if (d) {
@@ -555,11 +611,22 @@ export class SummaryComponent implements OnInit, OnDestroy {
         this.topcell = this.getTopCellName(this.npp_data.affected_cells_details);
       }
       if (d.abnormal) {
-        this.Abnormal_Kpis_RawData = {
+        const raw = {
           npp: d.abnormal.npp || [],
           splunk: d.abnormal.splunk || [],
           viavi: d.abnormal.viavi || [],
+          voice: d.abnormal.voice || [],
         };
+        // Only hand a new object to the charts (and Correlations) when the
+        // abnormal data actually changed; identical polls keep the same reference.
+        const sig = JSON.stringify(raw);
+        if (sig !== this.abnormalRawSig) {
+          this.abnormalRawSig = sig;
+          this.Abnormal_Kpis_RawData = raw;
+        }
+      }
+      if (d.voice !== undefined) {
+        this.applyVoiceDetails(d.voice || null, d.abnormal?.voice || []);
       }
       if (d.states) {
         this.systemStates = d.states;
@@ -575,8 +642,8 @@ export class SummaryComponent implements OnInit, OnDestroy {
 
   /** Map the real per-system status onto the Abnormal KPI status cards. */
   private updateAbnormalJobs() {
-    const labels: { [k: string]: string } = { npp: 'NPP', splunk: 'Splunk', viavi: 'Viavi' };
-    for (const sys of ['npp', 'splunk', 'viavi']) {
+    const labels: { [k: string]: string } = { npp: 'NPP', splunk: 'Splunk', viavi: 'Viavi', voice: 'Voice (ENIQ)' };
+    for (const sys of this.abnormalSystemKeys) {
       const s = this.systemStatusOf(sys);
       const count = (this.Abnormal_Kpis_RawData?.[sys] || [])
         .filter((r: any) => !this.SPLUNK_NOT_LINKED.includes(r?.serving_status)).length;
@@ -600,7 +667,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
 
   /** True while at least one abnormal-KPI system has not finished. */
   get abnormalAnyPending(): boolean {
-    return ['npp', 'splunk', 'viavi'].some((s) => {
+    return this.abnormalSystemKeys.some((s) => {
       const st = this.abnormalJobs[s]?.status;
       return st !== 'DONE' && st !== 'FAILED' && st !== 'NOT_AVAILABLE';
     });
@@ -612,8 +679,9 @@ export class SummaryComponent implements OnInit, OnDestroy {
     if (this.abnormalSystemUserPicked) return;
     const current = String(this.Select_Abnormal_System || '').toLowerCase();
     if ((this.systemStatus as any)[current] === 'success') return;   // already showing a ready one
-    const values: { [k: string]: string } = { npp: 'NPP', viavi: 'Viavi', splunk: 'Splunk' };
-    const ready = ['npp', 'viavi', 'splunk'].find((s) => (this.systemStatus as any)[s] === 'success');
+    const values: { [k: string]: string } = { npp: 'NPP', viavi: 'Viavi', splunk: 'Splunk', voice: 'Voice' };
+    const ready = ['npp', 'viavi', 'splunk', ...(this.isVoiceComplaint && !this.nciMode ? ['voice'] : [])]
+      .find((s) => (this.systemStatus as any)[s] === 'success');
     if (ready) this.Select_Abnormal_System = values[ready];
   }
 
@@ -625,7 +693,7 @@ export class SummaryComponent implements OnInit, OnDestroy {
 
   /** Compact per-poll diagnostics: where abnormal KPI data is (or stops). */
   private logAbnormalDiagnostics() {
-    const parts = ['npp', 'viavi', 'splunk'].map((s) =>
+    const parts = this.abnormalSystemKeys.map((s) =>
       `${s}: status=${this.systemStatusOf(s)} received=${(this.Abnormal_Kpis_RawData?.[s] || []).length} ` +
       `card=${this.abnormalJobs[s]?.status}`);
     console.debug(`[ABNORMAL] request_id=${this.request_id} selected=${this.Select_Abnormal_System} | ${parts.join(' | ')}`);
@@ -939,7 +1007,8 @@ export class SummaryComponent implements OnInit, OnDestroy {
       this.No_Abnormal_Data_Message = '';
 
     if (!this.Abnormal_Kpis_RawData || !this.Select_Abnormal_System) {
-      this.Abnormal_Kpis_Data = [];
+      this.setAbnormalChartData([]);
+      if (this.pollError) this.No_Abnormal_Data_Message = '❌ ' + this.pollError;
       return;
     }
 
@@ -955,20 +1024,20 @@ export class SummaryComponent implements OnInit, OnDestroy {
 
   
   if (status === 'notAvailable') {
-    this.Abnormal_Kpis_Data = [];
+    this.setAbnormalChartData([]);
     this.No_Abnormal_Data_Message = 'Not Available';
     return;
   }
 
   if (status === 'failed') {
-    this.Abnormal_Kpis_Data = [];
+    this.setAbnormalChartData([]);
     this.No_Abnormal_Data_Message = '❌This system is currently unavailable';
     return;
   }
 
   
   if (status === 'success' && systemData.length === 0) {
-    this.Abnormal_Kpis_Data = [];
+    this.setAbnormalChartData([]);
     // Distinguish "analysis ran, all clean" from "no usable data" (never conflate
     // an empty abnormal list with 'analysis did not run').
     const st = this.systemStates[systemKey];
@@ -990,20 +1059,29 @@ export class SummaryComponent implements OnInit, OnDestroy {
 
  
   if (status === 'loading') {
-    this.Abnormal_Kpis_Data = [];
+    this.setAbnormalChartData([]);
     return;
   }
     if (systemKey === 'npp') {
-      this.Abnormal_Kpis_Data = this.prepare_Npp_ChartData(systemData);
+      this.setAbnormalChartData(this.prepare_Npp_ChartData(systemData));
     } else if (systemKey === 'splunk') {
-      this.Abnormal_Kpis_Data = this.prepareSplunkChartData(systemData);
+      this.setAbnormalChartData(this.prepareSplunkChartData(systemData));
     } else if (systemKey === 'viavi') {
-      this.Abnormal_Kpis_Data = this.prepare_Viavi_ChartData(systemData);
+      this.setAbnormalChartData(this.prepare_Viavi_ChartData(systemData));
+    } else if (systemKey === 'voice') {
+      this.setAbnormalChartData(this.prepare_Voice_ChartData(systemData));
     } else {
-      this.Abnormal_Kpis_Data = [];
+      this.setAbnormalChartData([]);
     }
+  }
 
-    console.log('Prepared chart data:', this.Abnormal_Kpis_Data);
+  /** Give the bar chart a new array only when the bars actually changed. */
+  private setAbnormalChartData(data: any[]) {
+    const sig = JSON.stringify(data);
+    if (sig === this.abnormalChartSig && this.Abnormal_Kpis_Data) return;
+    this.abnormalChartSig = sig;
+    this.Abnormal_Kpis_Data = data;
+    if (data.length) console.debug(`[ABNORMAL] chart ${this.Select_Abnormal_System}: ${data.length} bar(s)`);
   }
 
   update_packct_nodes() {
@@ -1052,7 +1130,102 @@ export class SummaryComponent implements OnInit, OnDestroy {
   }
 
   get abnormalYAxisLabel(): string {
+    if (String(this.Select_Abnormal_System).toLowerCase() === 'voice') return 'No. of abnormal KPIs';
     return this.nciMode ? 'No. of degraded KPIs' : 'No. of Customers affected';
+  }
+
+  /** Tooltip label of the abnormal bar value (customers, or KPI count for Voice / NCI). */
+  get abnormalValueLabel(): string {
+    if (String(this.Select_Abnormal_System).toLowerCase() === 'voice') return 'Abnormal KPIs';
+    return this.nciMode ? 'Degraded KPIs' : 'No. Customers';
+  }
+
+  // ── Voice KPI Analysis (ENIQ) ─────────────────────────────────────
+  get isVoiceComplaint(): boolean {
+    return String(this.complain_type || '').trim().toLowerCase() === 'voice';
+  }
+
+  /** Abnormal-KPI systems tracked on this page (Voice only for Voice complaints). */
+  get abnormalSystemKeys(): string[] {
+    return ['npp', 'splunk', 'viavi', ...(this.isVoiceComplaint && !this.nciMode ? ['voice'] : [])];
+  }
+
+  /** System rows shown in the progress card (Voice row only for Voice complaints). */
+  get visibleSystemRows(): SystemRow[] {
+    return this.systemRows.filter((r) => r.key !== 'voice' || (this.isVoiceComplaint && !this.nciMode));
+  }
+
+  /** Voice nodes -> bars: one bar per node, value = number of abnormal Voice KPIs
+   * (the ENIQ analysis is per core voice node; it has no customer count). */
+  prepare_Voice_ChartData(Data: any[]) {
+    return (Data || []).map(item => ({
+      label: String(item.node ?? item.site_name ?? ''),
+      value: (item.degraded_kpis || []).length,
+      tooltipData: item.degraded_kpis || []
+    })).sort((a, b) => b.value - a.value).slice(0, 10);
+  }
+
+  private applyVoiceDetails(voice: VoiceDetails | null, abnormal: any[]) {
+    const sig = JSON.stringify([voice, abnormal]);
+    if (sig === this.voiceSig) return;
+    this.voiceSig = sig;
+    this.voiceDetails = voice;
+    this.voiceChartData = this.prepare_Voice_ChartData(abnormal);
+    const toNum = (v: any) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? null : Number(v);
+    const rows = (voice?.thresholds || []).map((r: any) => ({
+      node: r.node,
+      kpi: r.display_name || r.kpi,
+      current: toNum(r.current_value),
+      previous: toNum(r.previous_value),
+      deviation: toNum(r.deviation_pct),
+      threshold: r.threshold,
+      severity: r.severity,
+      abnormal: !!r.abnormal,
+      message: r.message || '',
+    }));
+    rows.sort((a: any, b: any) => Number(b.abnormal) - Number(a.abnormal));
+    this.voiceThresholdRows = rows;
+    console.debug(`[VOICE] request_id=${this.request_id} state=${voice?.state} ` +
+      `thresholds=${rows.length} abnormal_nodes=${abnormal.length}`);
+  }
+
+  /** loading | error | notApplicable | empty | data — drives the Voice section. */
+  get voiceSectionState(): 'loading' | 'error' | 'notApplicable' | 'empty' | 'data' {
+    const status = this.systemStatusOf('voice');
+    if (status === 'FAILED' || status === 'PARTIAL') return 'error';
+    if (status !== 'COMPLETED') return this.pollError ? 'error' : 'loading';
+    const state = this.voiceDetails?.state || this.systemStates['voice']?.state;
+    if (state === 'NOT_APPLICABLE') return 'notApplicable';
+    if (!this.voiceDetails && this.pollError) return 'error';
+    if (state === 'NOT_RUN' || state === 'NO_DATA' || this.voiceThresholdRows.length === 0) return 'empty';
+    return 'data';
+  }
+
+  get voiceMessage(): string {
+    const st = this.systemStates['voice'];
+    switch (this.voiceSectionState) {
+      case 'error':
+        return this.pollError || st?.message || 'Voice KPI analysis failed (ENIQ data could not be retrieved).';
+      case 'notApplicable':
+        return 'Voice KPI analysis runs for Voice complaints only.';
+      case 'empty':
+        return st?.message || 'Voice KPI analysis returned no usable ENIQ data for this window.';
+      default:
+        return '';
+    }
+  }
+
+  get voiceWindow(): string[] | null {
+    const w = this.voiceDetails?.windows?.['current'];
+    return Array.isArray(w) && w.length === 2 ? w : null;
+  }
+
+  get voiceSummary(): { [key: string]: any } {
+    return this.voiceDetails?.summary || {};
+  }
+
+  get voiceRulesNotEvaluated(): number {
+    return (this.voiceDetails?.rules || []).filter((r: any) => r?.status && r.status !== 'EVALUATED').length;
   }
 
   prepare_Npp_ChartData(Data: any[]) {

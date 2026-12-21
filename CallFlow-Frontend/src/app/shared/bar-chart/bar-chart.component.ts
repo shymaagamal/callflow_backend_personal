@@ -71,18 +71,22 @@ export class BarChartComponent {
   @Input() valueOffset: number = 10;       // Distance from bar end
   @Input() enableAbnormalTooltip = false;
   @Input() RemedyTooltip = false;
+  /** Label of the bar value in the abnormal-KPI tooltip (default unchanged). */
+  @Input() valueLabel = 'No. Customers';
 
   // ApexCharts configuration
   public chartOptions!: Partial<ChartOptions>;
 
   ngOnChanges(changes: SimpleChanges) {
-    if (changes['data'] && this.data?.length) {
-      console.log('BarChart received data:', this.data);
+    // Rebuild on EVERY data change, including an empty one, so a chart never
+    // keeps showing the previous request's / previous system's bars.
+    if (changes['data']) {
+      console.debug('[BarChart] data changed, rows =', (this.data || []).length);
       this.prepareChartData();
     }
   }
   ngOnInit() {
-    this.prepareChartData();
+    if (!this.chartOptions) this.prepareChartData();
   }
 
 
@@ -99,11 +103,16 @@ export class BarChartComponent {
 
   prepareChartData() {
     // Extract labels and values from data array
-    const labels = this.data.map(item => item.label || '');
-    const values = this.data.map(item => item.value || 0);
+    if (!Array.isArray(this.data)) this.data = [];
+    const labels = this.data.map(item => String(item?.label ?? ''));
+    // Numeric strings -> numbers; null / undefined / NaN -> 0 (never NaN in the series).
+    const values = this.data.map(item => {
+      const n = Number(item?.value);
+      return Number.isFinite(n) ? n : 0;
+    });
 
     // Assign colors based on variance level
-    const colors = this.data.map(item => this.getBarColor(item.variance));
+    const colors = this.data.map(item => this.getBarColor(item?.variance));
 
     // Configure ApexCharts options
     this.chartOptions = {
@@ -180,10 +189,8 @@ export class BarChartComponent {
         enabled: true,
         custom: ({ series, seriesIndex, dataPointIndex, w }) => {
           const cell = this.data[dataPointIndex];
-          console.log('Cell------------')
-          console.log(cell)
+          if (!cell) return '';
           if (this.enableAbnormalTooltip) {
-            console.log('weeeee are hereeeee')
             let tooltipBody = '';
             if (cell.tooltipData?.length) {
               tooltipBody = cell.tooltipData.map((kpi: any) => `
@@ -211,7 +218,7 @@ export class BarChartComponent {
                     overflow-wrap: break-word;
                   ">
                     <strong>${cell.label}</strong><br/>
-                    <span>No. Customers: ${cell.value}</span>
+                    <span>${this.valueLabel}: ${cell.value ?? 'N/A'}</span>
                     ${tooltipBody ? `
                       <hr style="border:0.5px solid #666; margin:6px 0;" />
                       ${tooltipBody}
