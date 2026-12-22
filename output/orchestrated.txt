@@ -1,0 +1,1232 @@
+
+2026-12-22 15:17:24 - orchestrated_analysis Request
+User: anonymous
+2026-12-22 15:17:24,318 | INFO | [REQUEST] orchestrated_analysis requested by ip=10.240.25.196
+2026-12-22 15:17:24,321 | INFO | [request_id=a0e7a6258e694fc5][system=ORCHESTRATOR][task=analysis]
+STARTED - msisdns=1
+2026-12-22 15:17:24,334 | INFO | [request_id=a0e7a6258e694fc5][system=RCA][task=threshold]
+READY - path=/home/AutomationProjects/CallFlowTool/backend/callflow_portal/data/thresholds.xlsx exists=True size=21931
+2026-12-22 15:17:24,337 | INFO | [orchestrator] running CallFlow plan with 14 tasks and plan is [Task(name='trino_cells', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168ae200>, deps=[], timeout=9000, label='Trino cell-name retrieval'), Task(name='smartcare', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168aee60>, deps=[], timeout=9000, label='Smartcare retrieval'), Task(name='sites', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168ae7a0>, deps=['trino_cells'], timeout=9000, label='Derive site names from cells'), Task(name='npp_retrieval', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168ae5f0>, deps=['trino_cells'], timeout=9000, label='NPP data retrieval'), Task(name='viavi_retrieval', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168ae710>, deps=['sites'], timeout=9000, label='Viavi data retrieval'), Task(name='remedy_retrieval', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168ae680>, deps=['sites'], timeout=9000, label='Remedy data retrieval'), Task(name='splunk_retrieval', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f37168ae0e0>, deps=[], timeout=9000, label='Splunk data retrieval'), Task(name='npp_analysis', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abeb5f0>, deps=['npp_retrieval'], timeout=9000, label='NPP analysis'), Task(name='viavi_analysis', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abeb8c0>, deps=['viavi_retrieval'], timeout=9000, label='Viavi analysis'), Task(name='remedy_analysis', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abeb830>, deps=['remedy_retrieval'], timeout=9000, label='Remedy analysis'), Task(name='splunk_analysis', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abebc20>, deps=['splunk_retrieval', 'smartcare'], timeout=9000, label='Splunk analysis'), Task(name='voice_retrieval', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abeb7a0>, deps=[], timeout=9000, label='Voice (ENIQ) data retrieval'), Task(name='voice_analysis', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abeb320>, deps=['voice_retrieval'], timeout=9000, label='Voice analysis'), Task(name='five_g_retrieval', fn=<function build_callflow_plan.<locals>.<lambda> at 0x7f371abeb710>, deps=['smartcare'], timeout=9000, label='5G active/locked retrieval (Trino)')]
+2026-12-22 15:17:24,338 | INFO | [orchestration] START Trino cell-name retrieval (deps: -)
+2026-12-22 15:17:24,338 | INFO | [request_id=a0e7a6258e694fc5][system=TRINO][task=trino_cells]
+STARTED
+2026-12-22 15:17:24,339 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.affected_cells]
+PENDING - value=None
+2026-12-22 15:17:24,340 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.tickets]
+PENDING - value=None
+2026-12-22 15:17:24,340 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.viavi]
+PENDING - value=None
+2026-12-22 15:17:24,340 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.splunk]
+PENDING - value=None
+2026-12-22 15:17:24,340 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.smartcare]
+PENDING - value=None
+2026-12-22 15:17:24,341 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.abnormal_kpis]
+PENDING - value=0
+2026-12-22 15:17:24,344 | INFO | [orchestration] START Smartcare retrieval (deps: -)
+2026-12-22 15:17:24,344 | INFO | [request_id=a0e7a6258e694fc5][system=SMARTCARE][task=smartcare]
+STARTED
+2026-12-22 15:17:24,346 | INFO | [request_id=a0e7a6258e694fc5][system=TRINO][task=trino_cells]
+QUERY:
+SELECT
+            DATE_FORMAT(FROM_UNIXTIME(CAST(time_unix AS DOUBLE)), '%Y/%m/%d %H:%i') AS myday,
+            MSISDN,
+            Site_name AS cell_ID,
+            lac_tac_dec
+            FROM hive.smartcare.npl_4g
+            WHERE MSISDN IN ('1002020050')
+            AND CAST(time_unix AS DOUBLE) >= 1797588000
+            AND CAST(time_unix AS DOUBLE) < 1797603300
+        UNION ALL
+            SELECT
+            DATE_FORMAT(FROM_UNIXTIME(CAST(time_unix AS DOUBLE)), '%Y/%m/%d %H:%i') AS myday,
+            MSISDN,
+            Site_name AS cell_ID,
+            lac_tac_dec
+            FROM iceberg.smartcare_iceberg.npl_attach_4g
+            WHERE MSISDN IN ('1002020050')
+            AND CAST(time_unix AS DOUBLE) >= 1797588000
+            AND CAST(time_unix AS DOUBLE) < 1797603300
+        UNION ALL
+            SELECT
+                DATE_FORMAT(FROM_UNIXTIME(CAST(calc_time AS DOUBLE)), '%Y/%m/%d %H:%i') AS myday,
+                msisdn,
+                sai_cgi_ecgi AS cell_ID,
+                NULL AS lac_tac_dec
+            FROM iceberg.smartcare_iceberg.npl_ho_4g
+            WHERE msisdn IN ('1002020050') AND datetime >= TIMESTAMP '2026-12-18 12:00:00'
+            AND datetime < TIMESTAMP '2026-12-18 16:15:00'
+2026-12-22 15:17:24,354 | INFO | [orchestration] START Splunk data retrieval (deps: -)
+2026-12-22 15:17:24,354 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK][task=splunk_retrieval]
+STARTED
+2026-12-22 15:17:24,358 | INFO | [orchestration] START Voice (ENIQ) data retrieval (deps: -)
+2026-12-22 15:17:24,359 | INFO | [request_id=a0e7a6258e694fc5][system=VOICE][task=voice_retrieval]
+STARTED
+2026-12-22 15:17:24,361 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.voice]
+PENDING - value=None
+2026-12-22 15:17:24,365 | INFO | [SMARTCARE] running 6 queries in parallel (1 warm-up starts the JVM, then up to 6 concurrent)
+2026-12-22 15:17:24,366 | INFO | [orchestration] DONE  Voice (ENIQ) data retrieval (0.01s)
+2026-12-22 15:17:24,366 | INFO | [request_id=a0e7a6258e694fc5][system=VOICE][task=voice_retrieval]
+SUCCESS - duration=0.01s
+2026-12-22 15:17:24,371 | INFO | [orchestration] START Voice analysis (deps: voice_retrieval)
+2026-12-22 15:17:24,371 | INFO | [request_id=a0e7a6258e694fc5][system=VOICE][task=voice_analysis]
+STARTED - waiting_for=[voice_retrieval=OK] waited_after_deps=0.00s
+2026-12-22 15:17:24,373 | INFO | SPLUNK INTEGRATION CALLED - Node filter: SGSN
+2026-12-22 15:17:24,376 | INFO | SPLUNK INTEGRATION CALLED - Node filter: MME
+2026-12-22 15:17:24,380 | INFO | [ABNORMAL] request_id=a0e7a6258e694fc5 system=voice abnormal_count=0 pushed_to_job=true
+2026-12-22 15:17:24,381 | INFO | SPLUNK INTEGRATION CALLED - Node filter: GGSN
+2026-12-22 15:17:24,385 | DEBUG | Fetching KPI: GGSN_3GPDPSR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20TEST_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,396 | DEBUG | Fetching KPI: GGSN_4GSR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%204G_SR_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,397 | INFO | SPLUNK INTEGRATION CALLED - Node filter: DSC
+2026-12-22 15:17:24,405 | INFO | SPLUNK INTEGRATION CALLED - Node filter: DNS
+2026-12-22 15:17:24,409 | INFO | DSC multi-region mode activated - regions: ['RMD', 'ZAH', 'TG', 'HQ'] (now parallel)
+2026-12-22 15:17:24,412 | DEBUG | Fetching KPI: GGSN_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_CPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,427 | DEBUG | Fetching KPI: SGSN_Intra_SR_2G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_1%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,431 | DEBUG | Fetching KPI: GGSN_Throughput from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_Throughput_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,431 | DEBUG | Fetching KPI: SGSN_Number_of_Active_PDPs_2G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_2%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,437 | DEBUG | Fetching KPI: SGSN_Attach_SR_2G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_3%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,439 | DEBUG | Fetching KPI: MME_Overload-Protection-Rejection-Newconnection from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20MME_Overload_Protection_Rejection_New_connection_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,440 | DEBUG | Fetching KPI: SGSN_PDP_SR_2G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_4%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,440 | INFO | [orchestration] DONE  Voice analysis (0.07s)
+2026-12-22 15:17:24,449 | INFO | Fetching DSC KPIs for region: RMD
+2026-12-22 15:17:24,450 | DEBUG | Fetching KPI: SGSN_Number_of_Attached_Customers_2G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_5%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,450 | DEBUG | Fetching KPI: GGSN_PDPSR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_PDP_SR_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,459 | INFO | Fetching DSC KPIs for region: ZAH
+2026-12-22 15:17:24,461 | DEBUG | Fetching KPI: MME_Overload-Protection-Rejection-Existingconnection from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20MME_Overload_Protection_Rejection_existing_connection_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,462 | INFO | Fetching DSC KPIs for region: TG
+2026-12-22 15:17:24,471 | DEBUG | Fetching KPI: MME_CPULOAD from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_MME_CPULOAD_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,472 | INFO | Fetching DSC KPIs for region: HQ
+2026-12-22 15:17:24,497 | DEBUG | Fetching KPI: DNS_CPU_HQ from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_HQ_CPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,504 | DEBUG | Fetching KPI: DNS_HitRatio_HQ from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_HQ_Hit_Ratio_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,506 | INFO | [request_id=a0e7a6258e694fc5][system=VOICE][task=voice_analysis]
+SUCCESS - duration=0.13s
+2026-12-22 15:17:24,507 | DEBUG | Fetching KPI: DNS_QPS_HQ from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_HQ_QPS_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,508 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_GC_DSC_LOAD_CPU
+2026-12-22 15:17:24,518 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_GC_DSC_LOAD_DB
+2026-12-22 15:17:24,518 | DEBUG | Fetching KPI: DNS_CPU_HQ2 from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_HQ2_CPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,519 | DEBUG | Fetching KPI: DNS_HitRatio_HQ2 from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_HQ2_Hit_Ratio_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:24,523 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_GC_BLADE_LOAD_CPU
+2026-12-22 15:17:24,611 | DEBUG | Fetching KPI: DSC_GC_BLADE_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_3%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:24,528 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_GC_DSC_LOAD_CPU
+2026-12-22 15:17:24,615 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_1%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:24,534 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_Outgoing_Transaction_SR_per_Peer
+2026-12-22 15:17:24,543 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_GC_DSC_LOAD_CPU
+2026-12-22 15:17:24,547 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_GC_DSC_LOAD_DB
+2026-12-22 15:17:24,549 | DEBUG | Replaced Node_Name → TG for KPI: DSC_GC_DSC_LOAD_DB
+2026-12-22 15:17:24,551 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_GC_BLADE_LOAD_CPU
+2026-12-22 15:17:24,552 | DEBUG | Replaced Node_Name → TG for KPI: DSC_GC_BLADE_LOAD_CPU
+2026-12-22 15:17:24,560 | DEBUG | Replaced Node_Name → TG for KPI: DSC_Incoming_Transaction_SR_per_Peer
+2026-12-22 15:17:24,561 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_Incoming_Transaction_SR_per_Peer
+2026-12-22 15:17:24,562 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_Outgoing_Transaction_SR_per_Peer
+2026-12-22 15:17:24,563 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_GC_DSC_LOAD_DB
+2026-12-22 15:17:24,576 | DEBUG | Replaced Node_Name → TG for KPI: DSC_Outgoing_Transaction_SR_per_Peer
+2026-12-22 15:17:24,629 | DEBUG | Fetching KPI: DSC_Outgoing_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_5%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:24,576 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_GC_BLADE_LOAD_CPU
+2026-12-22 15:17:24,632 | DEBUG | Fetching KPI: DSC_GC_BLADE_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_3%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:24,595 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.voice]
+READY_EMPTY - value=0
+2026-12-22 15:17:24,596 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_1%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:24,596 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_DB from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_2%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:24,529 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_Incoming_Transaction_SR_per_Peer
+2026-12-22 15:17:24,532 | DEBUG | Replaced Node_Name → TG for KPI: DSC_GC_DSC_LOAD_CPU
+2026-12-22 15:17:24,620 | DEBUG | Fetching KPI: DSC_Outgoing_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_5%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:24,621 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_1%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:24,622 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_DB from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_2%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:24,624 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_DB from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_2%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:24,626 | DEBUG | Fetching KPI: DSC_GC_BLADE_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_3%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:24,627 | DEBUG | Fetching KPI: DSC_GC_BLADE_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_3%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:24,627 | DEBUG | Fetching KPI: DSC_Incoming_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_4%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:24,628 | DEBUG | Fetching KPI: DSC_Incoming_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_4%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:24,628 | DEBUG | Fetching KPI: DSC_Outgoing_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_5%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:24,629 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_DB from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_2%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:24,580 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_Incoming_Transaction_SR_per_Peer
+2026-12-22 15:17:24,591 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_Outgoing_Transaction_SR_per_Peer
+2026-12-22 15:17:24,661 | DEBUG | Fetching KPI: DSC_Incoming_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_4%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:24,662 | DEBUG | Fetching KPI: DSC_GC_DSC_LOAD_CPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_1%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:24,724 | DEBUG | Fetching KPI: DSC_Incoming_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_4%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:24,725 | DEBUG | Fetching KPI: DSC_Outgoing_Transaction_SR_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_5%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:24,842 | INFO | 
+===== FINAL SQL (smartcare_nodes_GBIUPS) =====
+SELECT FROM_UNIXTIME(PROC_STARTTIME,'yyyy-MM-dd HH:mm') as mytime,
+MSISDN,
+TER_BRAND_NAME,
+TER_MODEL_NAME,
+a.SGSN_ID,
+c.SGSN_NAME,
+case when rat = 1 then '3G' when rat = 2 then'2G' else rat end as RAT,
+UNIFIED_FAILCAUSE_NAME,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG is not null then 1 else 0 end) as ATTACH_REQ_TIMES,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG = 0 then 1 else 0 end) as ATTACH_SUCCEED_TIMES,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG = 1 then 1 else 0 end) as ATTACH_FAIL_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG is not null then 1 else 0 end) as RAU_REQ_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG = 0 then 1 else 0 end) as RAU_SUCCEED_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG = 1 then 1 else 0 end) as RAU_FAIL_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG is not null then 1 else 0 end) as PDP_ACTIVE_REQ_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG = 0 then 1 else 0 end) as PDP_ACTIVE_SUCCEED_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG = 1 then 1 else 0 end) as PDP_ACTIVE_FAIL_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG is not null then 1 else 0 end) as AUTH_REQ_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG = 0 then 1 else 0 end) as AUTH_SUCCEED_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG > 0 then 1 else 0 end) as AUTH_FAIL_TIMES
+FROM ps.detail_cdr_gbiups_20805 a 
+left join  nethouse.DIM_PSSAE_SIG_TRANS_CAUSE_NEW b on 
+(CASE WHEN ((PROC_FIRFAIL_PROT) IS NOT NULL AND (PROC_FIRFAIL_TRANS) IS NOT NULL AND (PROC_FIRFAIL_CAUSE_TYPE) IS NOT NULL AND (PROC_FIRFAIL_CAUSE) IS NOT NULL) THEN 
+concat(PROC_FIRFAIL_PROT,'-',PROC_FIRFAIL_TRANS,'-',PROC_FIRFAIL_CAUSE_TYPE,'-',PROC_FIRFAIL_CAUSE) END) =
+concat(PROBE_PROTOCOL_ID,'-',PROBE_TRANS_ID,'-',FAIL_TYPE_ID,'-',FAIL_CAUSE_ID)
+left join sdr_nethouse.dim_loc_sgsn c on a.SGSN_ID = c.SGSN_ID
+left join sdr_nethouse.dim_terminal d on left(a.imei,8) = d.tac
+WHERE 
+PROC_STARTTIME BETWEEN unix_timestamp('2026-12-18 12:00:00') 
+AND unix_timestamp('2026-12-18 14:00:00')
+AND msisdn in ('1002020050')
+group by 1,2,3,4,5,6,7,8
+order by 1
+=====================================
+2026-12-22 15:17:25,495 | WARNING | Splunk API failed for DSC_GC_DSC_LOAD_CPU - Status: 503
+Splunk API failed for DSC_GC_DSC_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,495 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_Traffic_Transaction_SR
+2026-12-22 15:17:25,496 | DEBUG | Fetching KPI: DSC_Traffic_Transaction_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_6%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:25,509 | WARNING | Splunk API failed for DSC_GC_BLADE_LOAD_CPU - Status: 503
+Splunk API failed for DSC_GC_BLADE_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,510 | WARNING | Splunk API failed for DNS_CPU_HQ2 - Status: 503
+2026-12-22 15:17:25,511 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_Traffic_Transaction_SR
+2026-12-22 15:17:25,511 | DEBUG | Fetching KPI: DSC_Traffic_Transaction_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_6%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+Splunk API failed for DNS_CPU_HQ2 - Status: 503
+2026-12-22 15:17:25,517 | DEBUG | Fetching KPI: DNS_QPS_HQ2 from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_HQ2_QPS_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:25,527 | WARNING | Splunk API failed for DNS_CPU_HQ - Status: 503
+Splunk API failed for DNS_CPU_HQ - Status: 503
+2026-12-22 15:17:25,528 | DEBUG | Fetching KPI: DNS_CPU_TG from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_TG_CPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:25,538 | WARNING | Splunk API failed for DSC_GC_DSC_LOAD_CPU - Status: 503
+Splunk API failed for DSC_GC_DSC_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,542 | WARNING | Splunk API failed for DSC_Outgoing_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,543 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_Number_of_Traffic_Transactions_per_Second
+2026-12-22 15:17:25,543 | DEBUG | Fetching KPI: DSC_Number_of_Traffic_Transactions_per_Second from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_7%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+Splunk API failed for DSC_Outgoing_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,546 | DEBUG | Replaced Node_Name → TG for KPI: DSC_Traffic_Transaction_SR
+2026-12-22 15:17:25,547 | DEBUG | Fetching KPI: DSC_Traffic_Transaction_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_6%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:25,560 | WARNING | Splunk API failed for DSC_GC_DSC_LOAD_DB - Status: 503
+Splunk API failed for DSC_GC_DSC_LOAD_DB - Status: 503
+2026-12-22 15:17:25,563 | WARNING | Splunk API failed for DSC_GC_BLADE_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,564 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_Traffic_Transaction_SR
+Splunk API failed for DSC_GC_BLADE_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,564 | DEBUG | Fetching KPI: DSC_Traffic_Transaction_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_6%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:25,569 | DEBUG | Replaced Node_Name → TG for KPI: DSC_Number_of_Traffic_Transactions_per_Second
+2026-12-22 15:17:25,569 | DEBUG | Fetching KPI: DSC_Number_of_Traffic_Transactions_per_Second from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_7%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:25,580 | WARNING | Splunk API failed for DSC_GC_DSC_LOAD_DB - Status: 503
+Splunk API failed for DSC_GC_DSC_LOAD_DB - Status: 503
+2026-12-22 15:17:25,580 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer
+2026-12-22 15:17:25,580 | DEBUG | Fetching KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_8%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:25,594 | WARNING | Splunk API failed for DSC_GC_DSC_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,596 | WARNING | Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_GC_DSC_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,598 | WARNING | Splunk API failed for DSC_Outgoing_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_Outgoing_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,599 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:25,600 | DEBUG | Replaced Node_Name → TG for KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer
+2026-12-22 15:17:25,600 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_9%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:25,601 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_Number_of_Traffic_Transactions_per_Second
+2026-12-22 15:17:25,602 | DEBUG | Fetching KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_8%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:25,610 | DEBUG | Fetching KPI: DSC_Number_of_Traffic_Transactions_per_Second from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_7%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:25,616 | WARNING | Splunk API failed for DSC_GC_DSC_LOAD_DB - Status: 503
+2026-12-22 15:17:25,619 | WARNING | Splunk API failed for DSC_Outgoing_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_Outgoing_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,621 | WARNING | Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,621 | WARNING | Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_GC_DSC_LOAD_DB - Status: 503
+Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,625 | WARNING | Splunk API failed for DSC_GC_BLADE_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,626 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer
+2026-12-22 15:17:25,630 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_ROUTING_MSG_DROPPED
+Splunk API failed for DSC_GC_BLADE_LOAD_CPU - Status: 503
+2026-12-22 15:17:25,631 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:25,632 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_ROUTING_MSG_DROPPED
+2026-12-22 15:17:25,633 | DEBUG | Fetching KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_8%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:25,634 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_DROPPED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_10%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:25,635 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:25,644 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_9%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:25,636 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_DROPPED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_10%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:25,635 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_9%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:25,655 | WARNING | Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+Splunk API failed for DSC_Incoming_Transaction_SR_per_Peer - Status: 503
+2026-12-22 15:17:25,664 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_Number_of_Traffic_Transactions_per_Second
+2026-12-22 15:17:25,664 | DEBUG | Fetching KPI: DSC_Number_of_Traffic_Transactions_per_Second from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_7%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:25,943 | WARNING | Splunk API failed for DSC_Traffic_Transaction_SR - Status: 503
+Splunk API failed for DSC_Traffic_Transaction_SR - Status: 503
+2026-12-22 15:17:25,944 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_ROUTING_MSG_REJECTED
+2026-12-22 15:17:25,944 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_11%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:26,019 | WARNING | Splunk API failed for DSC_Traffic_Transaction_SR - Status: 503
+Splunk API failed for DSC_Traffic_Transaction_SR - Status: 503
+2026-12-22 15:17:26,019 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer
+2026-12-22 15:17:26,019 | DEBUG | Fetching KPI: DSC_Number_of_Transactions_per_Seconds_per_Peer from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_8%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:26,058 | WARNING | Splunk API failed for DNS_QPS_HQ2 - Status: 503
+Splunk API failed for DNS_QPS_HQ2 - Status: 503
+2026-12-22 15:17:26,059 | DEBUG | Fetching KPI: DNS_HitRatio_TG from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_TG_Hit_Ratio_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,176 | WARNING | Splunk API failed for DSC_Number_of_Traffic_Transactions_per_Second - Status: 503
+2026-12-22 15:17:26,201 | WARNING | Splunk API failed for DNS_CPU_TG - Status: 503
+Splunk API failed for DNS_CPU_TG - Status: 503
+Splunk API failed for DSC_Number_of_Traffic_Transactions_per_Second - Status: 503
+2026-12-22 15:17:26,215 | DEBUG | Fetching KPI: GGSN_NPU from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_NPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,219 | WARNING | Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+2026-12-22 15:17:26,219 | DEBUG | Fetching KPI: DNS_QPS_TG from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_TG_QPS_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,220 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED
+2026-12-22 15:17:26,222 | WARNING | Splunk API failed for DSC_Number_of_Traffic_Transactions_per_Second - Status: 503
+Splunk API failed for DSC_Number_of_Traffic_Transactions_per_Second - Status: 503
+2026-12-22 15:17:26,223 | WARNING | Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+2026-12-22 15:17:26,229 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_ROUTING_MSG_REJECTED
+2026-12-22 15:17:26,230 | WARNING | Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+2026-12-22 15:17:26,235 | DEBUG | Fetching KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_12%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+2026-12-22 15:17:26,236 | WARNING | Splunk API failed for DSC_Traffic_Transaction_SR - Status: 503
+Splunk API failed for DSC_Traffic_Transaction_SR - Status: 503
+2026-12-22 15:17:26,238 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED
+2026-12-22 15:17:26,340 | DEBUG | Fetching KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_12%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:26,268 | WARNING | Splunk API failed for DSC_Number_of_Traffic_Transactions_per_Second - Status: 503
+Splunk API failed for DSC_Number_of_Traffic_Transactions_per_Second - Status: 503
+2026-12-22 15:17:26,323 | WARNING | Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+2026-12-22 15:17:26,331 | DEBUG | Fetching KPI: SGSN_PDP_SR_2G_NW from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_6%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,332 | WARNING | Splunk API failed for DSC_CC_ROUTING_MSG_DROPPED - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+2026-12-22 15:17:26,336 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_ANS_TOO_BUSY
+2026-12-22 15:17:26,381 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_TOO_BUSY from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_13%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:26,338 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_ROUTING_MSG_DROPPED
+Splunk API failed for DSC_CC_ROUTING_MSG_DROPPED - Status: 503
+2026-12-22 15:17:26,340 | WARNING | Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+2026-12-22 15:17:26,242 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_11%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+2026-12-22 15:17:26,344 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER
+2026-12-22 15:17:26,462 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_14%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:26,348 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_ROUTING_MSG_REJECTED
+2026-12-22 15:17:26,367 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_ANS_TOO_BUSY
+2026-12-22 15:17:26,338 | WARNING | Splunk API failed for DSC_CC_ROUTING_MSG_DROPPED - Status: 503
+2026-12-22 15:17:26,384 | WARNING | Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+Splunk API failed for DSC_CC_ROUTING_MSG_DROPPED - Status: 503
+2026-12-22 15:17:26,397 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_DROPPED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_10%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+Splunk API failed for DSC_Number_of_Transactions_per_Seconds_per_Peer - Status: 503
+2026-12-22 15:17:26,413 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:26,414 | WARNING | Splunk API failed for DNS_HitRatio_TG - Status: 503
+2026-12-22 15:17:26,435 | DEBUG | Fetching KPI: SGSN_Attach_SR_3G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_7%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,461 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED
+2026-12-22 15:17:26,486 | DEBUG | Fetching KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_12%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:26,345 | WARNING | Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+2026-12-22 15:17:26,466 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_11%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+Splunk API failed for DNS_HitRatio_TG - Status: 503
+2026-12-22 15:17:26,467 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_TOO_BUSY from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_13%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:26,470 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER
+2026-12-22 15:17:26,520 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_14%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:26,472 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:26,464 | WARNING | No data returned for KPI: MME_Overload-Protection-Rejection-Existingconnection
+2026-12-22 15:17:26,494 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_ANS_TOO_BUSY
+2026-12-22 15:17:26,516 | DEBUG | Fetching KPI: DNS_CPU_RMD from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_RMD_CPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,478 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_15%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:26,534 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_9%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:26,592 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_TOO_BUSY from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_13%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:26,759 | WARNING | No data returned for KPI: MME_Overload-Protection-Rejection-Newconnection
+2026-12-22 15:17:26,797 | INFO | Splunk finished - 363 rows, 0 failed KPIs
+2026-12-22 15:17:26,798 | WARNING | Splunk API failed for DSC_CC_OUT_ANS_TOO_BUSY - Status: 503
+Splunk API failed for DSC_CC_OUT_ANS_TOO_BUSY - Status: 503
+2026-12-22 15:17:26,804 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS
+2026-12-22 15:17:26,804 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_16%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:26,820 | WARNING | Splunk API failed for DSC_CC_OUT_ANS_UNABLE_TO_DELIVER - Status: 503
+Splunk API failed for DSC_CC_OUT_ANS_UNABLE_TO_DELIVER - Status: 503
+2026-12-22 15:17:26,822 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT
+2026-12-22 15:17:26,823 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_17%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:26,914 | WARNING | Splunk API failed for DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED - Status: 503
+2026-12-22 15:17:26,915 | WARNING | Splunk API failed for DSC_CC_OUT_ANS_UNABLE_TO_DELIVER - Status: 503
+Splunk API failed for DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED - Status: 503
+2026-12-22 15:17:26,916 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER
+2026-12-22 15:17:26,917 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_14%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+Splunk API failed for DSC_CC_OUT_ANS_UNABLE_TO_DELIVER - Status: 503
+2026-12-22 15:17:26,924 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:26,925 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_15%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:26,930 | WARNING | No data returned for KPI: DSC_Traffic_Transaction_SR
+2026-12-22 15:17:26,931 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS
+2026-12-22 15:17:26,931 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_16%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:26,950 | WARNING | Splunk API failed for DNS_CPU_RMD - Status: 503
+Splunk API failed for DNS_CPU_RMD - Status: 503
+2026-12-22 15:17:26,952 | DEBUG | Fetching KPI: DNS_HitRatio_RMD from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_RMD_Hit_Ratio_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:26,957 | WARNING | Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_THROTTLING_REJECTED - Status: 503
+2026-12-22 15:17:26,959 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_ROUTING_MSG_DROPPED
+2026-12-22 15:17:26,959 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_DROPPED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_10%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:26,967 | WARNING | Splunk API failed for DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED - Status: 503
+2026-12-22 15:17:26,970 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:26,971 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_18%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:27,004 | WARNING | No known time column in GGSN_3GPDPSR - using first column as timestamp
+2026-12-22 15:17:27,023 | WARNING | Empty data after parsing for GGSN_3GPDPSR
+2026-12-22 15:17:27,024 | DEBUG | Fetching KPI: GGSN_PKTLoss from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_PKT_Loss_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:27,056 | WARNING | Splunk API failed for DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT - Status: 503
+Splunk API failed for DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT - Status: 503
+2026-12-22 15:17:27,056 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:27,056 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_19%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:27,080 | WARNING | Splunk API failed for DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS - Status: 503
+2026-12-22 15:17:27,080 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND
+2026-12-22 15:17:27,080 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_20%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:27,151 | WARNING | Splunk API failed for DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS - Status: 503
+Splunk API failed for DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS - Status: 503
+2026-12-22 15:17:27,155 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT
+2026-12-22 15:17:27,156 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_17%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:27,173 | WARNING | Splunk API failed for DNS_HitRatio_RMD - Status: 503
+Splunk API failed for DNS_HitRatio_RMD - Status: 503
+2026-12-22 15:17:27,174 | DEBUG | Fetching KPI: DNS_QPS_RMD from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_RMD_QPS_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:27,261 | WARNING | Splunk API failed for DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET - Status: 503
+Splunk API failed for DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET - Status: 503
+2026-12-22 15:17:27,269 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT
+2026-12-22 15:17:27,269 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_21%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:27,323 | WARNING | No data returned for KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED
+2026-12-22 15:17:27,326 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:27,326 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_18%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:27,508 | WARNING | Splunk API failed for DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED - Status: 503
+Splunk API failed for DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED - Status: 503
+2026-12-22 15:17:27,510 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:27,510 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_19%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:27,707 | WARNING | No data returned for KPI: DSC_CC_ROUTING_MSG_REJECTED
+2026-12-22 15:17:27,707 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND
+2026-12-22 15:17:27,707 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_20%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:27,723 | WARNING | No data returned for KPI: DSC_CC_OUT_ANS_TOO_BUSY
+2026-12-22 15:17:27,723 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT
+2026-12-22 15:17:27,724 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_21%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:28,023 | WARNING | No data returned for KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT
+2026-12-22 15:17:28,026 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:28,026 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_22%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:28,097 | WARNING | No data returned for KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:28,099 | DEBUG | Replaced Node_Name → TG for KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS
+2026-12-22 15:17:28,099 | DEBUG | Fetching KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_23%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:28,282 | WARNING | No data returned for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:28,284 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:28,286 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_24%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:28,457 | WARNING | No data returned for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT
+2026-12-22 15:17:28,457 | DEBUG | Replaced Node_Name → TG for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:17:28,457 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_25%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=TG
+2026-12-22 15:17:28,573 | WARNING | No data returned for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND
+2026-12-22 15:17:28,756 | WARNING | No data returned for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:28,800 | WARNING | No data returned for KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS
+2026-12-22 15:17:29,789 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_ROUTING_MSG_REJECTED
+2026-12-22 15:17:29,789 | DEBUG | Fetching KPI: DSC_CC_ROUTING_MSG_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_11%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:30,724 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:30,726 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_15%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:31,278 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED
+2026-12-22 15:17:31,281 | DEBUG | Fetching KPI: DSC_CC_MSG_SIZE_EXCEEDED_NUM_OF_REQ_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_12%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:31,347 | DEBUG | Fetching KPI: SGSN_RAB_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_8%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:31,535 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:31,537 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_22%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:31,642 | DEBUG | Fetching KPI: SGSN_Number_of_Active_PDPs_3G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_9%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:31,680 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_ANS_TOO_BUSY
+2026-12-22 15:17:31,684 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_TOO_BUSY from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_13%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:31,745 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS
+2026-12-22 15:17:31,749 | DEBUG | Fetching KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_23%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:31,798 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS
+2026-12-22 15:17:31,798 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_16%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:31,859 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER
+2026-12-22 15:17:31,860 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_UNABLE_TO_DELIVER from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_14%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:32,080 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:32,081 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_15%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:32,192 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:32,195 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_24%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:32,247 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT
+2026-12-22 15:17:32,249 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_17%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:32,395 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:32,397 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_18%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:32,541 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:32,543 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_19%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:32,663 | DEBUG | Replaced Node_Name → HQ for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:17:32,665 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_25%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=HQ
+2026-12-22 15:17:34,601 | DEBUG | Fetching KPI: GGSN_DedicatedBearerSR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_Dedicated_Bearer_SR_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:35,571 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS
+2026-12-22 15:17:35,575 | DEBUG | Fetching KPI: DSC_CC_IN_REQ_NUM_OF_RETRANSMISSIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_16%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:35,937 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND
+2026-12-22 15:17:35,938 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_20%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:36,049 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT
+2026-12-22 15:17:36,050 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_17%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:36,118 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT
+2026-12-22 15:17:36,119 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_21%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:36,598 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:36,602 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_22%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:36,689 | DEBUG | Fetching KPI: DNS_CPU_ZH from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_ZH_CPU_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:36,755 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED
+2026-12-22 15:17:36,758 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_RECEIVED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_18%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:36,800 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:36,802 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_19%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:36,980 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS
+2026-12-22 15:17:36,983 | DEBUG | Fetching KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_23%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:37,169 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:37,170 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_24%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:37,370 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND
+2026-12-22 15:17:37,376 | DEBUG | Fetching KPI: DSC_CC_IN_ANS_NUM_OF_MSGS_REDIRECT_IND from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_20%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:37,389 | DEBUG | Fetching KPI: DNS_HitRatio_ZH from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_ZH_Hit_Ratio_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:37,422 | DEBUG | Fetching KPI: DNS_QPS_ZH from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_ZH_QPS_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:37,536 | DEBUG | Fetching KPI: SGSN_PDP_SR_3G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_10%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:38,125 | DEBUG | Fetching KPI: GGSN_DefaultBearerSR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_Default_Bearer_SR_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:38,277 | DEBUG | Fetching KPI: SGSN_Attach_SR_3G_NW from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_11%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:38,800 | DEBUG | Fetching KPI: DNS_HitRatio_RMD2 from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_RMD2_Hit_Ratio_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:39,375 | DEBUG | Replaced Node_Name → ZAH for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:17:39,377 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_25%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=ZAH
+2026-12-22 15:17:39,451 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT
+2026-12-22 15:17:39,454 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_SENT from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_21%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:39,539 | DEBUG | Fetching KPI: SGSN_PDP_SR_NW_3G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_12%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:39,838 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET
+2026-12-22 15:17:39,838 | DEBUG | Fetching KPI: DSC_CC_OUT_ANS_NUM_OF_MSGS_EBIT_SET from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_22%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:39,911 | DEBUG | Fetching KPI: DNS_QPS_RMD2 from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DNS_RMD2_QPS_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:39,930 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS
+2026-12-22 15:17:39,932 | DEBUG | Fetching KPI: DSC_GC_NUM_OF_UNANSWERED_TRANSACTIONS from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_23%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:40,377 | DEBUG | Fetching KPI: GGSN_TotalDrops from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_Total_Drop_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:40,632 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED
+2026-12-22 15:17:40,634 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_24%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:41,040 | DEBUG | Replaced Node_Name → RMD for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:17:41,044 | DEBUG | Fetching KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20DSC_API_25%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00%20Node=RMD
+2026-12-22 15:17:41,132 | DEBUG | Fetching KPI: GGSN_ChargingAuthFail from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_Charging_Auth_Fail_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:41,259 | DEBUG | Fetching KPI: GGSN_IMSAuthFail from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_IMS_Auth_Fail_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:41,817 | DEBUG | Fetching KPI: SGSN_Number_of_Attempted_Customers_4G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_13%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:42,138 | DEBUG | Fetching KPI: SGSN_CSFB_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_14%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:43,440 | DEBUG | Fetching KPI: SGSN_Attach_Failure_4G_NW from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_15%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:43,624 | DEBUG | Fetching KPI: SGSN_SMS_Paging_SR_4G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_16%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:43,820 | INFO | Splunk finished - 363 rows, 7 failed KPIs
+2026-12-22 15:17:43,848 | DEBUG | Fetching KPI: SGSN_S1_HO_SR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_17%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:43,959 | DEBUG | Fetching KPI: SGSN_SGS_LU_FR from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_18%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:43,975 | DEBUG | Fetching KPI: SGSN_Number_of_Active_Bearers_4G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_19%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:44,195 | DEBUG | Fetching KPI: SGSN_Number_of_Active_Attached_Customers_4G from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_20%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:44,419 | DEBUG | Fetching KPI: SGSN_Load_Max from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_21%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:44,665 | DEBUG | Fetching KPI: SGSN_AP_DP_Load_Max from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_22%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:44,767 | DEBUG | Fetching KPI: SGSN_Dedicated_Bearer_QCI1_FailureRate from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_37%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:44,878 | DEBUG | Fetching KPI: SGSN_GBR_Bearer_Activation_Failure from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_38%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:44,979 | DEBUG | Fetching KPI: GGSN_AAAAuthExceed from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_AAA_Auth_Exceed_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:45,355 | DEBUG | Fetching KPI: SGSN_Default_Bearer_QCI5_FailureRate from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_39%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:45,790 | DEBUG | Fetching KPI: GGSN_PDNRejection from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_PDN_Rejection_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:45,932 | DEBUG | Fetching KPI: SGSN_SRVCC_to_WCDMA_FailureRate from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_40%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:46,234 | DEBUG | Fetching KPI: SGSN_SRVCC_to_GPRS_FailureRate from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20SGSN_API_41%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:46,724 | DEBUG | Fetching KPI: GGSN_NoResources from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_No_Resources_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:47,019 | INFO | Splunk finished - 363 rows, 0 failed KPIs
+2026-12-22 15:17:47,823 | DEBUG | Fetching KPI: GGSN_AddressOccupied from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20GGSN_Address_Occupied_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:17:48,227 | DEBUG | Fetching KPI: GGSN_RLFDrop from https://172.21.57.24:8089/servicesNS/admin/search/search/jobs/export?output_mode=csv&search=savedsearch%20RLF_Drop_GGSN_API%20earliest=12/17/2026:10:00:00%20latest=12/18/2026:16:15:00
+2026-12-22 15:18:01,623 | INFO | [smartcare_nodes_GBIUPS] raw rows = 0
+2026-12-22 15:18:01,624 | INFO | [QUERY DONE] smartcare_nodes_GBIUPS -> 0 rows (37.26s)
+2026-12-22 15:18:02,535 | INFO | 
+===== FINAL SQL (smartcare_SGW_S1MME) =====
+SELECT
+from_unixtime(floor(unix_timestamp(from_unixtime(PROC_STARTTIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+a.MSISDN,
+a.SGW_DATA_IP,
+E.NE_NAME as SGW_NAME
+FROM ps.detail_cdr_s1mme_20805 a
+LEFT JOIN SDR_NETHOUSE.EX_CFG_SGW_IP E ON A.SGW_DATA_IP = E.NE_IP
+WHERE
+PROC_STARTTIME BETWEEN unix_timestamp('2026-12-18 12:00:00')
+AND unix_timestamp('2026-12-18 14:00:00')
+AND MSISDN IN ('1002020050')
+GROUP by
+myday,
+a.MSISDN,
+a.SGW_DATA_IP,
+E.NE_NAME
+=====================================
+2026-12-22 15:18:02,586 | INFO | 
+===== FINAL SQL (smartcare_nodes_SGIDiameter) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(CALC_TIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+IMSI,
+MSISDN,
+a.AAA_CLIENT_IP,  
+a.AAA_SERVER_IP,
+a.DRA_ID,
+a.VPCRF_OCS_ID,
+COALESCE (H.NE_NAME,K1.NE_NAME, G1.NE_NAME) as VPCRF_NAME,
+COALESCE (J.NE_NAME,K.NE_NAME, G.NE_NAME) as OCS_NAME,
+F.NE_NAME as DRA_NAME,
+CASE
+WHEN RAT = 0 THEN 'Unknown'
+WHEN RAT = 1 THEN 'UTRAN'
+WHEN RAT = 2 THEN 'GERAN'
+WHEN RAT = 3 THEN 'WLAN'
+WHEN RAT = 4 THEN 'GAN'
+WHEN RAT = 5 THEN 'HSPA Evolution'
+WHEN RAT = 6 THEN 'EUTRAN'
+WHEN RAT = 9 THEN 'NR'
+ELSE 'Unknown'
+END as RAT
+FROM ps.detail_cdr_sgidiameter_20805 A
+
+LEFT JOIN sdr_nethouse.cfg_DRA_NE_IP F ON A.DRA_ID = F.Global_NE_ID
+LEFT JOIN sdr_nethouse.cfg_pcrf H ON A.VPCRF_OCS_ID = H.Global_ID
+LEFT JOIN sdr_nethouse.cfg_ocs J ON A.VPCRF_OCS_ID = J.Global_ID
+
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_ocs a
+	left join nethouse.cfg_ocs_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) K
+	on K.NE_IP = a.AAA_CLIENT_IP
+	
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_ocs a
+	left join nethouse.cfg_ocs_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) G
+	on G.NE_IP = a.AAA_SERVER_IP
+
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_pcrf a
+	left join nethouse.cfg_pcrf_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) K1
+	on K1.NE_IP = a.AAA_CLIENT_IP
+	
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_pcrf a
+	left join nethouse.cfg_pcrf_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) G1
+	on G1.NE_IP = a.AAA_SERVER_IP
+
+WHERE 
+CALC_TIME BETWEEN unix_timestamp('2026-12-18 12:00:00') 
+AND unix_timestamp('2026-12-18 14:00:00')
+AND msisdn IN ('1002020050')
+AND (AAA_CLIENT_IP IS NOT NULL OR AAA_SERVER_IP IS NOT NULL OR a.DRA_ID IS NOT NULL OR a.VPCRF_OCS_ID IS NOT NULL)
+AND ms_ip NOT LIKE '%fc%'
+=====================================
+2026-12-22 15:18:02,650 | INFO | 
+===== FINAL SQL (smartcare_nodes_dns) =====
+select FROM_UNIXTIME (begin_time, 'yyyy-MM-dd HH') as time,
+  regexp_extract(DNS_DOMAIN, '([^.]+\.[^.]+)$', 1) as domain,
+  COUNT (1) as nu_f_hits
+from
+  ps.DETAIL_UFDR_DNS_20805
+WHERE  begin_time BETWEEN unix_timestamp('2026-12-18 12:00:00') 
+AND unix_timestamp('2026-12-18 14:00:00') AND msisdn IN ('1002020050') 
+GROUP by 1, 2
+=====================================
+2026-12-22 15:18:02,739 | INFO | 
+===== FINAL SQL (smartcare_nodes_DNS_Internet) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(end_time)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+a.SGSN_ID,
+E.SGSN_SGW_NAME,
+GGSN_ID,
+GGSN_PGW_NAME,
+SITE_NAME,
+case When SERVER_IP in ('62.240.110.198','62.240.110.197','8.8.8.8','8.8.4.4') then SERVER_IP else 'Other' end as DNS_Server_IP,
+case When SERVER_IP in ('62.240.110.197') then 'Vodafone_DNS.197'
+When SERVER_IP in ('62.240.110.198') then 'Vodafone_DNS.198'
+when SERVER_IP in ('8.8.8.8','8.8.4.4') then 'Google_DNS' else 'Other' end as DNS_Server_Name,
+sum(case when DNS_SOURCE_TYPE = 1 then DNS_TRANS_NUM else 0 end) as MS_DNS_REQ_TIMES
+from ps.DETAIL_UFDR_DNS_20805 a 
+LEFT JOIN sdr_nethouse.dim_loc_sgsn_sgw E ON A.SGSN_ID = E.SGSN_SGW_ID
+left join nethouse.dim_loc_ggsn_pgw c ON a.GGSN_ID = c.GGSN_PGW_ID
+left join nethouse.DIM_LOC_CGISAI d ON a.LAST_SAI_CGI_ECGI = d.CGISAI
+WHERE 
+end_time BETWEEN unix_timestamp('2026-12-18 12:00:00') 
+AND unix_timestamp('2026-12-18 14:00:00')
+AND msisdn IN ('1002020050')
+group by myday,a.SGSN_ID,SGSN_SGW_NAME,GGSN_ID,GGSN_PGW_NAME,LAST_SAI_CGI_ECGI,SITE_NAME,DNS_Server_IP,DNS_Server_Name;
+=====================================
+2026-12-22 15:18:02,851 | INFO | 
+===== FINAL SQL (smartcare_nodes_S6a) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(CALC_TIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+MSISDN,
+IMEI,
+C.TER_BRAND_NAME as IMEI_Brand,
+C.TER_MODEL_NAME as IMEI_Model,
+a.HSS_ID,
+a.MME_ID,
+K.NE_NAME as HSS_Name,
+L.MME_NAME
+FROM ps.DETAIL_CDR_S6a_20805 A
+LEFT JOIN nethouse.dim_terminal C ON SUBSTR(A.IMEI, 1, 8) = C.TAC AND A.IMEI IS NOT NULL
+left join NETHOUSE.DIM_LOC_MME L on a.MME_ID = L.MME_ID
+left join nethouse.dim_loc_hss k on a.HSS_ID = k.NE_ID
+WHERE 
+CALC_TIME BETWEEN unix_timestamp('2026-12-18 12:00:00') 
+AND unix_timestamp('2026-12-18 14:00:00')
+AND msisdn IN ('1002020050')
+AND (IMSI IS NOT NULL OR MSISDN IS NOT NULL)
+=====================================
+2026-12-22 15:18:10,099 | WARNING | No data returned for KPI: GGSN_DefaultBearerSR
+2026-12-22 15:18:10,122 | INFO | Splunk finished - 761 rows, 0 failed KPIs
+2026-12-22 15:18:13,545 | WARNING | No data returned for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:18:14,345 | WARNING | No data returned for KPI: DSC_CC_OUT_REQ_THROTTLING_REJECTED
+2026-12-22 15:18:16,635 | WARNING | No data returned for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:18:16,672 | INFO | [smartcare_nodes_dns] raw rows = 9
+2026-12-22 15:18:16,674 | INFO | [QUERY DONE] smartcare_nodes_dns -> 9 rows (15.02s, attempt 1/1)
+2026-12-22 15:18:18,619 | INFO | [smartcare_nodes_DNS_Internet] raw rows = 8
+2026-12-22 15:18:18,624 | INFO | [QUERY DONE] smartcare_nodes_DNS_Internet -> 8 rows (16.98s, attempt 1/1)
+2026-12-22 15:18:19,737 | INFO | [smartcare_SGW_S1MME] raw rows = 25
+2026-12-22 15:18:19,743 | INFO | [QUERY DONE] smartcare_SGW_S1MME -> 25 rows (18.11s, attempt 1/1)
+2026-12-22 15:18:23,067 | WARNING | No data returned for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:18:24,676 | WARNING | No data returned for KPI: DSC_CC_OUT_REQ_PEER_GROUP_THROTTLING_REJECTED
+2026-12-22 15:18:28,582 | INFO | [smartcare_nodes_S6a] raw rows = 2
+2026-12-22 15:18:28,588 | INFO | [QUERY DONE] smartcare_nodes_S6a -> 2 rows (26.95s, attempt 1/1)
+2026-12-22 15:18:37,322 | ERROR | Splunk connection failed for DSC_CC_OUT_REQ_THROTTLING_REJECTED: HTTPSConnectionPool(host='172.21.57.24', port=8089): Read timed out.
+Splunk connection failed for DSC_CC_OUT_REQ_THROTTLING_REJECTED: HTTPSConnectionPool(host='172.21.57.24', port=8089): Read timed out.
+2026-12-22 15:18:40,799 | ERROR | Splunk connection failed for DSC_CC_OUT_REQ_THROTTLING_REJECTED: HTTPSConnectionPool(host='172.21.57.24', port=8089): Read timed out.
+Splunk connection failed for DSC_CC_OUT_REQ_THROTTLING_REJECTED: HTTPSConnectionPool(host='172.21.57.24', port=8089): Read timed out.
+2026-12-22 15:18:41,200 | INFO | Splunk finished - 121 rows, 44 failed KPIs
+2026-12-22 15:18:42,356 | INFO | [orchestration] DONE  Splunk data retrieval (78.01s)
+2026-12-22 15:18:42,357 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK][task=splunk_retrieval]
+SUCCESS - duration=78.00s
+2026-12-22 15:19:21,748 | INFO | [smartcare_nodes_SGIDiameter] raw rows = 3
+2026-12-22 15:19:21,754 | INFO | [QUERY DONE] smartcare_nodes_SGIDiameter -> 3 rows (80.11s, attempt 1/1)
+2026-12-22 15:19:21,757 | INFO | [SMARTCARE] 5/6 queries returned data in 117.39s wall time (parallel; was the SUM sequentially)
+2026-12-22 15:19:21,785 | INFO | [SMARTCARE] running 6 queries in parallel (1 warm-up starts the JVM, then up to 6 concurrent)
+2026-12-22 15:19:22,189 | INFO | 
+===== FINAL SQL (smartcare_nodes_GBIUPS) =====
+SELECT FROM_UNIXTIME(PROC_STARTTIME,'yyyy-MM-dd HH:mm') as mytime,
+MSISDN,
+TER_BRAND_NAME,
+TER_MODEL_NAME,
+a.SGSN_ID,
+c.SGSN_NAME,
+case when rat = 1 then '3G' when rat = 2 then'2G' else rat end as RAT,
+UNIFIED_FAILCAUSE_NAME,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG is not null then 1 else 0 end) as ATTACH_REQ_TIMES,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG = 0 then 1 else 0 end) as ATTACH_SUCCEED_TIMES,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG = 1 then 1 else 0 end) as ATTACH_FAIL_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG is not null then 1 else 0 end) as RAU_REQ_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG = 0 then 1 else 0 end) as RAU_SUCCEED_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG = 1 then 1 else 0 end) as RAU_FAIL_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG is not null then 1 else 0 end) as PDP_ACTIVE_REQ_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG = 0 then 1 else 0 end) as PDP_ACTIVE_SUCCEED_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG = 1 then 1 else 0 end) as PDP_ACTIVE_FAIL_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG is not null then 1 else 0 end) as AUTH_REQ_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG = 0 then 1 else 0 end) as AUTH_SUCCEED_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG > 0 then 1 else 0 end) as AUTH_FAIL_TIMES
+FROM ps.detail_cdr_gbiups_20805 a 
+left join  nethouse.DIM_PSSAE_SIG_TRANS_CAUSE_NEW b on 
+(CASE WHEN ((PROC_FIRFAIL_PROT) IS NOT NULL AND (PROC_FIRFAIL_TRANS) IS NOT NULL AND (PROC_FIRFAIL_CAUSE_TYPE) IS NOT NULL AND (PROC_FIRFAIL_CAUSE) IS NOT NULL) THEN 
+concat(PROC_FIRFAIL_PROT,'-',PROC_FIRFAIL_TRANS,'-',PROC_FIRFAIL_CAUSE_TYPE,'-',PROC_FIRFAIL_CAUSE) END) =
+concat(PROBE_PROTOCOL_ID,'-',PROBE_TRANS_ID,'-',FAIL_TYPE_ID,'-',FAIL_CAUSE_ID)
+left join sdr_nethouse.dim_loc_sgsn c on a.SGSN_ID = c.SGSN_ID
+left join sdr_nethouse.dim_terminal d on left(a.imei,8) = d.tac
+WHERE 
+PROC_STARTTIME BETWEEN unix_timestamp('2026-12-18 14:00:00') 
+AND unix_timestamp('2026-12-18 16:00:00')
+AND msisdn in ('1002020050')
+group by 1,2,3,4,5,6,7,8
+order by 1
+=====================================
+2026-12-22 15:19:39,469 | INFO | [smartcare_nodes_GBIUPS] raw rows = 7
+2026-12-22 15:19:39,480 | INFO | [QUERY DONE] smartcare_nodes_GBIUPS -> 7 rows (17.69s, attempt 1/1)
+2026-12-22 15:19:39,920 | INFO | 
+===== FINAL SQL (smartcare_nodes_SGIDiameter) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(CALC_TIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+IMSI,
+MSISDN,
+a.AAA_CLIENT_IP,  
+a.AAA_SERVER_IP,
+a.DRA_ID,
+a.VPCRF_OCS_ID,
+COALESCE (H.NE_NAME,K1.NE_NAME, G1.NE_NAME) as VPCRF_NAME,
+COALESCE (J.NE_NAME,K.NE_NAME, G.NE_NAME) as OCS_NAME,
+F.NE_NAME as DRA_NAME,
+CASE
+WHEN RAT = 0 THEN 'Unknown'
+WHEN RAT = 1 THEN 'UTRAN'
+WHEN RAT = 2 THEN 'GERAN'
+WHEN RAT = 3 THEN 'WLAN'
+WHEN RAT = 4 THEN 'GAN'
+WHEN RAT = 5 THEN 'HSPA Evolution'
+WHEN RAT = 6 THEN 'EUTRAN'
+WHEN RAT = 9 THEN 'NR'
+ELSE 'Unknown'
+END as RAT
+FROM ps.detail_cdr_sgidiameter_20805 A
+
+LEFT JOIN sdr_nethouse.cfg_DRA_NE_IP F ON A.DRA_ID = F.Global_NE_ID
+LEFT JOIN sdr_nethouse.cfg_pcrf H ON A.VPCRF_OCS_ID = H.Global_ID
+LEFT JOIN sdr_nethouse.cfg_ocs J ON A.VPCRF_OCS_ID = J.Global_ID
+
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_ocs a
+	left join nethouse.cfg_ocs_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) K
+	on K.NE_IP = a.AAA_CLIENT_IP
+	
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_ocs a
+	left join nethouse.cfg_ocs_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) G
+	on G.NE_IP = a.AAA_SERVER_IP
+
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_pcrf a
+	left join nethouse.cfg_pcrf_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) K1
+	on K1.NE_IP = a.AAA_CLIENT_IP
+	
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_pcrf a
+	left join nethouse.cfg_pcrf_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) G1
+	on G1.NE_IP = a.AAA_SERVER_IP
+
+WHERE 
+CALC_TIME BETWEEN unix_timestamp('2026-12-18 14:00:00') 
+AND unix_timestamp('2026-12-18 16:00:00')
+AND msisdn IN ('1002020050')
+AND (AAA_CLIENT_IP IS NOT NULL OR AAA_SERVER_IP IS NOT NULL OR a.DRA_ID IS NOT NULL OR a.VPCRF_OCS_ID IS NOT NULL)
+AND ms_ip NOT LIKE '%fc%'
+=====================================
+2026-12-22 15:19:39,990 | INFO | 
+===== FINAL SQL (smartcare_nodes_DNS_Internet) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(end_time)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+a.SGSN_ID,
+E.SGSN_SGW_NAME,
+GGSN_ID,
+GGSN_PGW_NAME,
+SITE_NAME,
+case When SERVER_IP in ('62.240.110.198','62.240.110.197','8.8.8.8','8.8.4.4') then SERVER_IP else 'Other' end as DNS_Server_IP,
+case When SERVER_IP in ('62.240.110.197') then 'Vodafone_DNS.197'
+When SERVER_IP in ('62.240.110.198') then 'Vodafone_DNS.198'
+when SERVER_IP in ('8.8.8.8','8.8.4.4') then 'Google_DNS' else 'Other' end as DNS_Server_Name,
+sum(case when DNS_SOURCE_TYPE = 1 then DNS_TRANS_NUM else 0 end) as MS_DNS_REQ_TIMES
+from ps.DETAIL_UFDR_DNS_20805 a 
+LEFT JOIN sdr_nethouse.dim_loc_sgsn_sgw E ON A.SGSN_ID = E.SGSN_SGW_ID
+left join nethouse.dim_loc_ggsn_pgw c ON a.GGSN_ID = c.GGSN_PGW_ID
+left join nethouse.DIM_LOC_CGISAI d ON a.LAST_SAI_CGI_ECGI = d.CGISAI
+WHERE 
+end_time BETWEEN unix_timestamp('2026-12-18 14:00:00') 
+AND unix_timestamp('2026-12-18 16:00:00')
+AND msisdn IN ('1002020050')
+group by myday,a.SGSN_ID,SGSN_SGW_NAME,GGSN_ID,GGSN_PGW_NAME,LAST_SAI_CGI_ECGI,SITE_NAME,DNS_Server_IP,DNS_Server_Name;
+=====================================
+2026-12-22 15:19:40,038 | INFO | 
+===== FINAL SQL (smartcare_SGW_S1MME) =====
+SELECT
+from_unixtime(floor(unix_timestamp(from_unixtime(PROC_STARTTIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+a.MSISDN,
+a.SGW_DATA_IP,
+E.NE_NAME as SGW_NAME
+FROM ps.detail_cdr_s1mme_20805 a
+LEFT JOIN SDR_NETHOUSE.EX_CFG_SGW_IP E ON A.SGW_DATA_IP = E.NE_IP
+WHERE
+PROC_STARTTIME BETWEEN unix_timestamp('2026-12-18 14:00:00')
+AND unix_timestamp('2026-12-18 16:00:00')
+AND MSISDN IN ('1002020050')
+GROUP by
+myday,
+a.MSISDN,
+a.SGW_DATA_IP,
+E.NE_NAME
+=====================================
+2026-12-22 15:19:40,090 | INFO | 
+===== FINAL SQL (smartcare_nodes_dns) =====
+select FROM_UNIXTIME (begin_time, 'yyyy-MM-dd HH') as time,
+  regexp_extract(DNS_DOMAIN, '([^.]+\.[^.]+)$', 1) as domain,
+  COUNT (1) as nu_f_hits
+from
+  ps.DETAIL_UFDR_DNS_20805
+WHERE  begin_time BETWEEN unix_timestamp('2026-12-18 14:00:00') 
+AND unix_timestamp('2026-12-18 16:00:00') AND msisdn IN ('1002020050') 
+GROUP by 1, 2
+=====================================
+2026-12-22 15:19:40,117 | INFO | 
+===== FINAL SQL (smartcare_nodes_S6a) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(CALC_TIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+MSISDN,
+IMEI,
+C.TER_BRAND_NAME as IMEI_Brand,
+C.TER_MODEL_NAME as IMEI_Model,
+a.HSS_ID,
+a.MME_ID,
+K.NE_NAME as HSS_Name,
+L.MME_NAME
+FROM ps.DETAIL_CDR_S6a_20805 A
+LEFT JOIN nethouse.dim_terminal C ON SUBSTR(A.IMEI, 1, 8) = C.TAC AND A.IMEI IS NOT NULL
+left join NETHOUSE.DIM_LOC_MME L on a.MME_ID = L.MME_ID
+left join nethouse.dim_loc_hss k on a.HSS_ID = k.NE_ID
+WHERE 
+CALC_TIME BETWEEN unix_timestamp('2026-12-18 14:00:00') 
+AND unix_timestamp('2026-12-18 16:00:00')
+AND msisdn IN ('1002020050')
+AND (IMSI IS NOT NULL OR MSISDN IS NOT NULL)
+=====================================
+2026-12-22 15:19:53,569 | INFO | [smartcare_nodes_dns] raw rows = 6
+2026-12-22 15:19:53,574 | INFO | [QUERY DONE] smartcare_nodes_dns -> 6 rows (14.08s, attempt 1/1)
+2026-12-22 15:20:00,215 | INFO | [smartcare_nodes_DNS_Internet] raw rows = 5
+2026-12-22 15:20:00,220 | INFO | [QUERY DONE] smartcare_nodes_DNS_Internet -> 5 rows (20.73s, attempt 1/1)
+2026-12-22 15:20:04,012 | INFO | [smartcare_SGW_S1MME] raw rows = 30
+2026-12-22 15:20:04,014 | INFO | [QUERY DONE] smartcare_SGW_S1MME -> 30 rows (24.53s, attempt 1/1)
+2026-12-22 15:20:04,771 | INFO | [smartcare_nodes_S6a] raw rows = 22
+2026-12-22 15:20:04,774 | INFO | [QUERY DONE] smartcare_nodes_S6a -> 22 rows (25.29s, attempt 1/1)
+2026-12-22 15:20:25,062 | INFO | [smartcare_nodes_SGIDiameter] raw rows = 33
+2026-12-22 15:20:25,065 | INFO | [QUERY DONE] smartcare_nodes_SGIDiameter -> 33 rows (45.58s, attempt 1/1)
+2026-12-22 15:20:25,069 | INFO | [SMARTCARE] 6/6 queries returned data in 63.28s wall time (parallel; was the SUM sequentially)
+2026-12-22 15:20:26,026 | INFO | [SMARTCARE] running 6 queries in parallel (1 warm-up starts the JVM, then up to 6 concurrent)
+2026-12-22 15:20:26,289 | INFO | 
+===== FINAL SQL (smartcare_nodes_GBIUPS) =====
+SELECT FROM_UNIXTIME(PROC_STARTTIME,'yyyy-MM-dd HH:mm') as mytime,
+MSISDN,
+TER_BRAND_NAME,
+TER_MODEL_NAME,
+a.SGSN_ID,
+c.SGSN_NAME,
+case when rat = 1 then '3G' when rat = 2 then'2G' else rat end as RAT,
+UNIFIED_FAILCAUSE_NAME,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG is not null then 1 else 0 end) as ATTACH_REQ_TIMES,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG = 0 then 1 else 0 end) as ATTACH_SUCCEED_TIMES,
+sum(case when MM_TRAN_TYPE = 23 and MM_TRANS_SUCCED_FLAG = 1 then 1 else 0 end) as ATTACH_FAIL_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG is not null then 1 else 0 end) as RAU_REQ_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG = 0 then 1 else 0 end) as RAU_SUCCEED_TIMES,
+sum(case when MM_TRAN_TYPE = 29 and MM_TRANS_SUCCED_FLAG = 1 then 1 else 0 end) as RAU_FAIL_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG is not null then 1 else 0 end) as PDP_ACTIVE_REQ_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG = 0 then 1 else 0 end) as PDP_ACTIVE_SUCCEED_TIMES,
+sum(case when SECONDARY_PDP_FLAG = 0 and PDP_SUCCEED_FLAG = 1 then 1 else 0 end) as PDP_ACTIVE_FAIL_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG is not null then 1 else 0 end) as AUTH_REQ_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG = 0 then 1 else 0 end) as AUTH_SUCCEED_TIMES,
+sum(case when AUTH_CIPHER_SUCCEED_FLAG > 0 then 1 else 0 end) as AUTH_FAIL_TIMES
+FROM ps.detail_cdr_gbiups_20805 a 
+left join  nethouse.DIM_PSSAE_SIG_TRANS_CAUSE_NEW b on 
+(CASE WHEN ((PROC_FIRFAIL_PROT) IS NOT NULL AND (PROC_FIRFAIL_TRANS) IS NOT NULL AND (PROC_FIRFAIL_CAUSE_TYPE) IS NOT NULL AND (PROC_FIRFAIL_CAUSE) IS NOT NULL) THEN 
+concat(PROC_FIRFAIL_PROT,'-',PROC_FIRFAIL_TRANS,'-',PROC_FIRFAIL_CAUSE_TYPE,'-',PROC_FIRFAIL_CAUSE) END) =
+concat(PROBE_PROTOCOL_ID,'-',PROBE_TRANS_ID,'-',FAIL_TYPE_ID,'-',FAIL_CAUSE_ID)
+left join sdr_nethouse.dim_loc_sgsn c on a.SGSN_ID = c.SGSN_ID
+left join sdr_nethouse.dim_terminal d on left(a.imei,8) = d.tac
+WHERE 
+PROC_STARTTIME BETWEEN unix_timestamp('2026-12-18 16:00:00') 
+AND unix_timestamp('2026-12-18 16:15:00')
+AND msisdn in ('1002020050')
+group by 1,2,3,4,5,6,7,8
+order by 1
+=====================================
+2026-12-22 15:20:29,251 | INFO | [request_id=a0e7a6258e694fc5][system=TRINO][task=trino_cells]
+SUCCESS - Resolved 4 cell(s) from Trino. source=trino count=4
+2026-12-22 15:20:29,255 | INFO | [orchestration] DONE  Trino cell-name retrieval (184.92s)
+2026-12-22 15:20:29,255 | INFO | [request_id=a0e7a6258e694fc5][system=TRINO][task=trino_cells]
+SUCCESS - duration=184.92s
+2026-12-22 15:20:29,264 | INFO | [orchestration] START Derive site names from cells (deps: trino_cells)
+2026-12-22 15:20:29,264 | INFO | [request_id=a0e7a6258e694fc5][system=TRINO][task=sites]
+STARTED - waiting_for=[trino_cells=OK] waited_after_deps=0.01s
+2026-12-22 15:20:29,269 | INFO | [orchestration] START NPP data retrieval (deps: trino_cells)
+2026-12-22 15:20:29,269 | INFO | [request_id=a0e7a6258e694fc5][system=NPP][task=npp_retrieval]
+STARTED - waiting_for=[trino_cells=OK] waited_after_deps=0.01s
+2026-12-22 15:20:29,271 | INFO | [orchestration] DONE  Derive site names from cells (0.01s)
+2026-12-22 15:20:29,271 | INFO | [request_id=a0e7a6258e694fc5][system=TRINO][task=sites]
+SUCCESS - duration=0.01s
+2026-12-22 15:20:29,275 | INFO | [orchestration] START Viavi data retrieval (deps: sites)
+2026-12-22 15:20:29,275 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI][task=viavi_retrieval]
+STARTED - waiting_for=[sites=OK] waited_after_deps=0.00s
+2026-12-22 15:20:29,303 | INFO | [orchestration] START Remedy data retrieval (deps: sites)
+2026-12-22 15:20:29,319 | INFO | [request_id=a0e7a6258e694fc5][system=REMEDY][task=remedy_retrieval]
+STARTED - waiting_for=[sites=OK] waited_after_deps=0.05s
+Viavi query executed:
+
+        SELECT
+            ts_start,
+            ts_end,
+            site_id,
+            mtx,
+            region,
+            hub_id,
+            hub,
+            be_fd_ms,
+            be_fdv_ms,
+            be_flr_dl,
+            be_flr_ul,
+            sig_fd_ms,
+            sig_fdv_ms,
+            sig_flr_dl,
+            sig_flr_ul,
+            n_valid,
+            tier,
+            status,
+            worst_kpi,
+            inserted_at
+        FROM viavi.e2e_site_status_15m 
+        WHERE ts_start >= toDateTime({start:String}, 'Africa/Cairo')
+          AND ts_start <= toDateTime({end:String}, 'Africa/Cairo')
+          AND multiSearchAnyCaseInsensitive(site_id, {sites:Array(String)})
+        ORDER BY ts_start, site_id
+    
+params: {'start': '2026-12-18 12:00:00', 'end': '2026-12-18 16:15:00', 'sites': ['J4065', '2353']}
+
+2026-12-22 15:20:29,487 | INFO | [orchestration] DONE  Viavi data retrieval (0.21s)
+2026-12-22 15:20:29,488 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI][task=viavi_retrieval]
+SUCCESS - duration=0.21s
+2026-12-22 15:20:29,492 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[START] start Viavi analysis - sites=2
+2026-12-22 15:20:29,492 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[STEP] evaluating KPI thresholds (site-level)
+2026-12-22 15:20:29,493 | INFO | [orchestration] START Viavi analysis (deps: viavi_retrieval)
+2026-12-22 15:20:29,497 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI][task=viavi_analysis]
+STARTED - waiting_for=[viavi_retrieval=OK] waited_after_deps=0.01s
+2026-12-22 15:20:29,598 | INFO | [orchestration] DONE  Remedy data retrieval (0.30s)
+2026-12-22 15:20:29,609 | INFO | [request_id=a0e7a6258e694fc5][system=REMEDY][task=remedy_retrieval]
+SUCCESS - duration=0.29s
+2026-12-22 15:20:29,621 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[DONE] evaluating KPI thresholds (site-level) - sites=2 affected_raw=1 - duration=0.13s
+2026-12-22 15:20:29,622 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[STEP] severity gate (High+Medium)
+2026-12-22 15:20:29,622 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[DONE] severity gate (High+Medium) - affected=1 dropped=0 - duration=0.00s
+2026-12-22 15:20:29,622 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[STEP] building abnormal-KPI chart rows (customer counts)
+2026-12-22 15:20:29,639 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[DONE] building abnormal-KPI chart rows (customer counts) - customer_source=trino abnormal=1 - duration=0.02s
+2026-12-22 15:20:29,640 | INFO | [orchestration] START Remedy analysis (deps: remedy_retrieval)
+2026-12-22 15:20:29,640 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI]
+[COMPLETE] Viavi analysis complete - sites=2 affected=1 abnormal=1 state=SUCCESS_WITH_ABNORMAL_KPIS
+2026-12-22 15:20:29,641 | INFO | [request_id=a0e7a6258e694fc5][system=REMEDY][task=remedy_analysis]
+STARTED - waiting_for=[remedy_retrieval=OK] waited_after_deps=0.03s
+2026-12-22 15:20:29,648 | INFO | [orchestration] DONE  Remedy analysis (0.01s)
+2026-12-22 15:20:29,648 | INFO | [request_id=a0e7a6258e694fc5][system=REMEDY][task=remedy_analysis]
+SUCCESS - duration=0.01s
+2026-12-22 15:20:29,649 | INFO | [ABNORMAL] request_id=a0e7a6258e694fc5 system=viavi abnormal_count=1 pushed_to_job=true
+2026-12-22 15:20:29,650 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.tickets]
+READY_EMPTY - value=0
+2026-12-22 15:20:29,653 | INFO | [orchestration] DONE  Viavi analysis (0.16s)
+2026-12-22 15:20:29,653 | INFO | [request_id=a0e7a6258e694fc5][system=VIAVI][task=viavi_analysis]
+SUCCESS - duration=0.16s
+2026-12-22 15:20:29,654 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.viavi]
+READY_WITH_DATA - value=1
+2026-12-22 15:20:29,655 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.abnormal_kpis]
+READY_WITH_DATA - value=1
+2026-12-22 15:20:37,458 | INFO | [smartcare_nodes_GBIUPS] raw rows = 0
+2026-12-22 15:20:37,460 | INFO | [QUERY DONE] smartcare_nodes_GBIUPS -> 0 rows (11.43s)
+2026-12-22 15:20:37,735 | INFO | 
+===== FINAL SQL (smartcare_nodes_S6a) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(CALC_TIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+MSISDN,
+IMEI,
+C.TER_BRAND_NAME as IMEI_Brand,
+C.TER_MODEL_NAME as IMEI_Model,
+a.HSS_ID,
+a.MME_ID,
+K.NE_NAME as HSS_Name,
+L.MME_NAME
+FROM ps.DETAIL_CDR_S6a_20805 A
+LEFT JOIN nethouse.dim_terminal C ON SUBSTR(A.IMEI, 1, 8) = C.TAC AND A.IMEI IS NOT NULL
+left join NETHOUSE.DIM_LOC_MME L on a.MME_ID = L.MME_ID
+left join nethouse.dim_loc_hss k on a.HSS_ID = k.NE_ID
+WHERE 
+CALC_TIME BETWEEN unix_timestamp('2026-12-18 16:00:00') 
+AND unix_timestamp('2026-12-18 16:15:00')
+AND msisdn IN ('1002020050')
+AND (IMSI IS NOT NULL OR MSISDN IS NOT NULL)
+=====================================
+2026-12-22 15:20:37,777 | INFO | 
+===== FINAL SQL (smartcare_SGW_S1MME) =====
+SELECT
+from_unixtime(floor(unix_timestamp(from_unixtime(PROC_STARTTIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+a.MSISDN,
+a.SGW_DATA_IP,
+E.NE_NAME as SGW_NAME
+FROM ps.detail_cdr_s1mme_20805 a
+LEFT JOIN SDR_NETHOUSE.EX_CFG_SGW_IP E ON A.SGW_DATA_IP = E.NE_IP
+WHERE
+PROC_STARTTIME BETWEEN unix_timestamp('2026-12-18 16:00:00')
+AND unix_timestamp('2026-12-18 16:15:00')
+AND MSISDN IN ('1002020050')
+GROUP by
+myday,
+a.MSISDN,
+a.SGW_DATA_IP,
+E.NE_NAME
+=====================================
+2026-12-22 15:20:37,798 | INFO | 
+===== FINAL SQL (smartcare_nodes_DNS_Internet) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(end_time)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+a.SGSN_ID,
+E.SGSN_SGW_NAME,
+GGSN_ID,
+GGSN_PGW_NAME,
+SITE_NAME,
+case When SERVER_IP in ('62.240.110.198','62.240.110.197','8.8.8.8','8.8.4.4') then SERVER_IP else 'Other' end as DNS_Server_IP,
+case When SERVER_IP in ('62.240.110.197') then 'Vodafone_DNS.197'
+When SERVER_IP in ('62.240.110.198') then 'Vodafone_DNS.198'
+when SERVER_IP in ('8.8.8.8','8.8.4.4') then 'Google_DNS' else 'Other' end as DNS_Server_Name,
+sum(case when DNS_SOURCE_TYPE = 1 then DNS_TRANS_NUM else 0 end) as MS_DNS_REQ_TIMES
+from ps.DETAIL_UFDR_DNS_20805 a 
+LEFT JOIN sdr_nethouse.dim_loc_sgsn_sgw E ON A.SGSN_ID = E.SGSN_SGW_ID
+left join nethouse.dim_loc_ggsn_pgw c ON a.GGSN_ID = c.GGSN_PGW_ID
+left join nethouse.DIM_LOC_CGISAI d ON a.LAST_SAI_CGI_ECGI = d.CGISAI
+WHERE 
+end_time BETWEEN unix_timestamp('2026-12-18 16:00:00') 
+AND unix_timestamp('2026-12-18 16:15:00')
+AND msisdn IN ('1002020050')
+group by myday,a.SGSN_ID,SGSN_SGW_NAME,GGSN_ID,GGSN_PGW_NAME,LAST_SAI_CGI_ECGI,SITE_NAME,DNS_Server_IP,DNS_Server_Name;
+=====================================
+2026-12-22 15:20:37,829 | INFO | 
+===== FINAL SQL (smartcare_nodes_SGIDiameter) =====
+SELECT from_unixtime(floor(unix_timestamp(from_unixtime(CALC_TIME)) / 300) * 300, 'yyyy/MM/dd HH:mm') AS myday,
+IMSI,
+MSISDN,
+a.AAA_CLIENT_IP,  
+a.AAA_SERVER_IP,
+a.DRA_ID,
+a.VPCRF_OCS_ID,
+COALESCE (H.NE_NAME,K1.NE_NAME, G1.NE_NAME) as VPCRF_NAME,
+COALESCE (J.NE_NAME,K.NE_NAME, G.NE_NAME) as OCS_NAME,
+F.NE_NAME as DRA_NAME,
+CASE
+WHEN RAT = 0 THEN 'Unknown'
+WHEN RAT = 1 THEN 'UTRAN'
+WHEN RAT = 2 THEN 'GERAN'
+WHEN RAT = 3 THEN 'WLAN'
+WHEN RAT = 4 THEN 'GAN'
+WHEN RAT = 5 THEN 'HSPA Evolution'
+WHEN RAT = 6 THEN 'EUTRAN'
+WHEN RAT = 9 THEN 'NR'
+ELSE 'Unknown'
+END as RAT
+FROM ps.detail_cdr_sgidiameter_20805 A
+
+LEFT JOIN sdr_nethouse.cfg_DRA_NE_IP F ON A.DRA_ID = F.Global_NE_ID
+LEFT JOIN sdr_nethouse.cfg_pcrf H ON A.VPCRF_OCS_ID = H.Global_ID
+LEFT JOIN sdr_nethouse.cfg_ocs J ON A.VPCRF_OCS_ID = J.Global_ID
+
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_ocs a
+	left join nethouse.cfg_ocs_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) K
+	on K.NE_IP = a.AAA_CLIENT_IP
+	
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_ocs a
+	left join nethouse.cfg_ocs_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) G
+	on G.NE_IP = a.AAA_SERVER_IP
+
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_pcrf a
+	left join nethouse.cfg_pcrf_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) K1
+	on K1.NE_IP = a.AAA_CLIENT_IP
+	
+LEFT Join (
+	select a.GLOBAL_ID, NE_NAME, NE_IP 
+	from nethouse.cfg_pcrf a
+	left join nethouse.cfg_pcrf_ip b on a.GLOBAL_ID = b.GLOBAL_ID ) G1
+	on G1.NE_IP = a.AAA_SERVER_IP
+
+WHERE 
+CALC_TIME BETWEEN unix_timestamp('2026-12-18 16:00:00') 
+AND unix_timestamp('2026-12-18 16:15:00')
+AND msisdn IN ('1002020050')
+AND (AAA_CLIENT_IP IS NOT NULL OR AAA_SERVER_IP IS NOT NULL OR a.DRA_ID IS NOT NULL OR a.VPCRF_OCS_ID IS NOT NULL)
+AND ms_ip NOT LIKE '%fc%'
+=====================================
+2026-12-22 15:20:37,962 | INFO | 
+===== FINAL SQL (smartcare_nodes_dns) =====
+select FROM_UNIXTIME (begin_time, 'yyyy-MM-dd HH') as time,
+  regexp_extract(DNS_DOMAIN, '([^.]+\.[^.]+)$', 1) as domain,
+  COUNT (1) as nu_f_hits
+from
+  ps.DETAIL_UFDR_DNS_20805
+WHERE  begin_time BETWEEN unix_timestamp('2026-12-18 16:00:00') 
+AND unix_timestamp('2026-12-18 16:15:00') AND msisdn IN ('1002020050') 
+GROUP by 1, 2
+=====================================
+2026-12-22 15:20:40,830 | INFO | [NPP] request_id=a0e7a6258e694fc5 window=current 2026-12-18 10:00:00->2026-12-18 16:15:00 cells=4 stats={'cache_hit': False, 'entities': 4, 'hours': 7, 'requests': 28, 'ok': 28, 'empty': 0, 'failed': 0, 'workers': 5, 'wall_s': 10.18, 'avg_s': 1.61, 'p90_s': 1.92, 'max_s': 2.1} error=None
+2026-12-22 15:20:40,830 | INFO | [NPP] request_id=a0e7a6258e694fc5 window=prev_1day 2026-12-17 10:00:00->2026-12-17 16:15:00 cells=4 stats={'cache_hit': False, 'entities': 4, 'hours': 7, 'requests': 28, 'ok': 28, 'empty': 0, 'failed': 0, 'workers': 5, 'wall_s': 11.51, 'avg_s': 1.97, 'p90_s': 2.93, 'max_s': 4.5} error=None
+2026-12-22 15:20:40,850 | INFO | [NPP] request_id=a0e7a6258e694fc5 retrieval done cells=4 rows=2085 duration=11.6s
+2026-12-22 15:20:40,897 | INFO | [orchestration] DONE  NPP data retrieval (11.63s)
+2026-12-22 15:20:40,898 | INFO | [request_id=a0e7a6258e694fc5][system=NPP][task=npp_retrieval]
+SUCCESS - duration=11.63s
+2026-12-22 15:20:40,904 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[START] start NPP analysis - records=4
+2026-12-22 15:20:40,904 | INFO | [orchestration] START NPP analysis (deps: npp_retrieval)
+2026-12-22 15:20:40,904 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[STEP] evaluating KPI thresholds
+2026-12-22 15:20:40,905 | INFO | [request_id=a0e7a6258e694fc5][system=NPP][task=npp_analysis]
+STARTED - waiting_for=[npp_retrieval=OK] waited_after_deps=0.01s
+2026-12-22 15:20:42,860 | INFO | [smartcare_nodes_dns] raw rows = 0
+2026-12-22 15:20:42,891 | INFO | [QUERY DONE] smartcare_nodes_dns -> 0 rows (5.42s)
+2026-12-22 15:20:46,417 | INFO | [smartcare_SGW_S1MME] raw rows = 6
+2026-12-22 15:20:46,456 | INFO | [QUERY DONE] smartcare_SGW_S1MME -> 6 rows (8.98s, attempt 1/1)
+2026-12-22 15:20:46,574 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[DONE] evaluating KPI thresholds - cells=4 affected_raw=2 - duration=5.67s
+2026-12-22 15:20:46,574 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[STEP] severity gate (High+Medium)
+2026-12-22 15:20:46,574 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[DONE] severity gate (High+Medium) - affected=2 dropped=0 - duration=0.00s
+2026-12-22 15:20:46,575 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[STEP] Hub/TAC/LAC enrichment (source=trino)
+2026-12-22 15:20:47,576 | INFO | [smartcare_nodes_DNS_Internet] raw rows = 0
+2026-12-22 15:20:47,587 | INFO | [QUERY DONE] smartcare_nodes_DNS_Internet -> 0 rows (10.12s)
+2026-12-22 15:20:49,814 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[DONE] Hub/TAC/LAC enrichment (source=trino) - matched_sites=1 - duration=3.24s
+2026-12-22 15:20:49,814 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[STEP] customer counts per affected cell (source=trino)
+2026-12-22 15:20:49,814 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[DONE] customer counts per affected cell (source=trino) - matched=2 unmatched=0 - duration=0.00s
+2026-12-22 15:20:49,814 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[STEP] building abnormal-KPI chart rows
+2026-12-22 15:20:52,768 | INFO | [smartcare_nodes_S6a] raw rows = 1
+2026-12-22 15:20:52,770 | INFO | [QUERY DONE] smartcare_nodes_S6a -> 1 rows (15.30s, attempt 1/1)
+2026-12-22 15:20:58,485 | INFO | [NPP] request_id=a0e7a6258e694fc5 chart cell=L09_L2353_03 stats={'cache_hit': False, 'entities': 1, 'hours': 31, 'requests': 31, 'ok': 31, 'empty': 0, 'failed': 0, 'workers': 5, 'wall_s': 8.65, 'avg_s': 1.32, 'p90_s': 1.6, 'max_s': 1.65}
+2026-12-22 15:20:59,968 | INFO | [smartcare_nodes_SGIDiameter] raw rows = 1
+2026-12-22 15:20:59,974 | INFO | [QUERY DONE] smartcare_nodes_SGIDiameter -> 1 rows (22.50s, attempt 1/1)
+2026-12-22 15:20:59,976 | INFO | [SMARTCARE] 3/6 queries returned data in 33.95s wall time (parallel; was the SUM sequentially)
+2026-12-22 15:21:06,834 | INFO | [NPP] request_id=a0e7a6258e694fc5 chart cell=L18_L2353_01 stats={'cache_hit': False, 'entities': 1, 'hours': 31, 'requests': 31, 'ok': 31, 'empty': 0, 'failed': 0, 'workers': 5, 'wall_s': 8.31, 'avg_s': 1.28, 'p90_s': 1.5, 'max_s': 1.65}
+2026-12-22 15:21:06,869 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[DONE] building abnormal-KPI chart rows - abnormal=2 - duration=17.06s
+2026-12-22 15:21:06,869 | INFO | [request_id=a0e7a6258e694fc5][system=NPP]
+[COMPLETE] NPP analysis complete - cells=4 affected=2 abnormal=2 state=SUCCESS_WITH_ABNORMAL_KPIS
+2026-12-22 15:21:06,873 | INFO | [ABNORMAL] request_id=a0e7a6258e694fc5 system=npp abnormal_count=2 pushed_to_job=true
+2026-12-22 15:21:06,876 | INFO | [orchestration] DONE  NPP analysis (25.98s)
+2026-12-22 15:21:06,877 | INFO | [request_id=a0e7a6258e694fc5][system=NPP][task=npp_analysis]
+SUCCESS - duration=25.97s
+2026-12-22 15:21:06,878 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.affected_cells]
+READY_WITH_DATA - value=2
+2026-12-22 15:21:35,296 | INFO | [orchestration] DONE  Smartcare retrieval (250.95s)
+2026-12-22 15:21:35,296 | INFO | [request_id=a0e7a6258e694fc5][system=SMARTCARE][task=smartcare]
+SUCCESS - duration=250.95s
+2026-12-22 15:21:35,298 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.smartcare]
+READY_WITH_DATA - value=None
+2026-12-22 15:21:35,301 | INFO | [orchestration] START Splunk analysis (deps: splunk_retrieval, smartcare)
+2026-12-22 15:21:35,302 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[START] start Splunk analysis - configured=5 with_data=5
+2026-12-22 15:21:35,302 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK][task=splunk_analysis]
+STARTED - waiting_for=[splunk_retrieval=OK, smartcare=OK] waited_after_deps=0.01s
+2026-12-22 15:21:35,303 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[STEP] per-node KPI/threshold alarms
+2026-12-22 15:21:35,354 | INFO | [orchestration] START 5G active/locked retrieval (Trino) (deps: smartcare)
+2026-12-22 15:21:35,374 | INFO | [request_id=a0e7a6258e694fc5][system=FIVE_G][task=five_g_retrieval]
+STARTED - waiting_for=[smartcare=OK] waited_after_deps=0.08s
+2026-12-22 15:21:36,184 | INFO | [request_id=a0e7a6258e694fc5][system=FIVE_G][task=five_g_result]
+DATA - rows=1 no_imsi=0
+2026-12-22 15:21:36,185 | INFO | [orchestration] DONE  5G active/locked retrieval (Trino) (0.83s)
+2026-12-22 15:21:36,186 | INFO | [request_id=a0e7a6258e694fc5][system=FIVE_G][task=five_g_retrieval]
+SUCCESS - duration=0.81s
+2026-12-22 15:21:36,441 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[DONE] per-node KPI/threshold alarms - nodes=5 alarms_raw=31 - duration=1.14s
+2026-12-22 15:21:36,441 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[STEP] severity gate (High+Medium)
+2026-12-22 15:21:36,442 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[DONE] severity gate (High+Medium) - alarms=7 - duration=0.00s
+2026-12-22 15:21:36,442 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[STEP] Smartcare subscriber mapping + chart rows
+2026-12-22 15:21:36,743 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[DONE] Smartcare subscriber mapping + chart rows - abnormal=7 serving=0 unverified=2 no_mapping=1 not_serving=2 dropped_error=0 - duration=0.30s
+2026-12-22 15:21:36,744 | INFO | [SPLUNK] request_id=a0e7a6258e694fc5 alarm not linked to complainants {'kpi': 'GGSN_PKTLoss__HQCUPS-vGGSN27', 'mapped': 'HQ_vSGW-PGW_CUPS-27', 'reason': 'not_serving'}
+2026-12-22 15:21:36,744 | INFO | [SPLUNK] request_id=a0e7a6258e694fc5 alarm not linked to complainants {'kpi': 'GGSN_PKTLoss__MOKCUPS-vGGSN32', 'suffix': 'MOKCUPS-vGGSN32', 'reason': 'no_mapping'}
+2026-12-22 15:21:36,744 | INFO | [SPLUNK] request_id=a0e7a6258e694fc5 alarm not linked to complainants {'kpi': 'GGSN_TotalDrops__ZHR-vGGSN23', 'mapped': 'ZHR_SGW-PGW_23', 'reason': 'not_serving'}
+2026-12-22 15:21:36,744 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK]
+[COMPLETE] Splunk analysis complete - nodes=5 abnormal_nodes=2 alarms=7 state=SUCCESS_WITH_ABNORMAL_KPIS
+2026-12-22 15:21:36,751 | INFO | [ABNORMAL] request_id=a0e7a6258e694fc5 system=splunk abnormal_count=7 pushed_to_job=true
+2026-12-22 15:21:36,760 | INFO | [orchestration] DONE  Splunk analysis (1.46s)
+2026-12-22 15:21:36,760 | INFO | [request_id=a0e7a6258e694fc5][system=SPLUNK][task=splunk_analysis]
+SUCCESS - duration=1.46s
+2026-12-22 15:21:36,761 | INFO | [request_id=a0e7a6258e694fc5][system=SUMMARY][task=card.splunk]
+READY_WITH_DATA - value=2
+2026-12-22 15:21:36,768 | INFO | [orchestration] plan complete in 252.43s: 14 ok, 0 failed, 0 skipped
+2026-12-22 15:21:36,772 | INFO | ========== PIPELINE SUMMARY [request_id=a0e7a6258e694fc5] ==========
+trino_cells        184.92s
+sites                0.01s
+smartcare          250.95s
+npp_retrieval       11.63s
+viavi_retrieval      0.21s
+remedy_retrieval     0.30s
+splunk_retrieval    78.01s
+npp_analysis        25.98s
+viavi_analysis       0.16s
+remedy_analysis      0.01s
+splunk_analysis      1.46s
+voice_retrieval      0.01s
+voice_analysis       0.07s
+five_g_retrieval     0.83s
+---------------------------
+WALL               252.43s
+===========================
+2026-12-22 15:21:36,773 | INFO | [request_id=a0e7a6258e694fc5][system=ORCHESTRATOR][task=analysis]
+FINISHED - overall=COMPLETED rca=READY
+2026-12-22 15:21:36,774 | INFO | [request_id=a0e7a6258e694fc5][system=ORCHESTRATOR][task=rca]
+READY - READY
+2026-12-22 15:21:36,786 | INFO | [JOB DONE] a0e7a6258e694fc5
