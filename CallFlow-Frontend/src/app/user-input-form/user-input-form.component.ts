@@ -20,9 +20,10 @@
 
 import { Component } from '@angular/core';
 import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ApiService } from '../services/api.service';
 import { JobStatus } from '../services/job-polling.service';
-import { OrchestrationService } from '../services/orchestration.service';
+import { ComplaintCells, OrchestrationService } from '../services/orchestration.service';
 import { AuthService } from '../auth.service';
 import { SharedinfoService } from '../services/sharedinfo.service';
 
@@ -56,7 +57,9 @@ export class UserInputFormComponent {
     start_date: null,
     end_date: null,
     Complain_Type: null,
-    msisdn_list: null
+    msisdn_list: null,
+    // Cells of the complaint file; used together with the Trino cells
+    complaint_cells: [] as ComplaintCells['rows'],
   };
 
   smartcare_data_metrics: any = {};
@@ -85,6 +88,40 @@ export class UserInputFormComponent {
       return;
     }
     this.pcapFiles = files;
+  }
+
+  // Complaint file (Excel / CSV): its cells are added to the Trino cells
+  cellFileLoading = false;
+  cellFileError: string | null = null;
+  complaintCells: ComplaintCells | null = null;
+  private cellFileSub?: Subscription;
+
+  onCellFileSelected(event: any) {
+    const files: File[] = Array.from(event.target.files || []);
+    this.cellFileSub?.unsubscribe();
+    this.cellFileLoading = false;
+    this.cellFileError = null;
+    this.complaintCells = null;
+    this.formData.complaint_cells = [];
+    if (!files.length) return;
+
+    this.cellFileLoading = true;
+    this.cellFileSub = this.orchestration.extractComplaintCells(files).subscribe({
+      next: (res) => {
+        this.cellFileLoading = false;
+        this.complaintCells = res;
+        this.formData.complaint_cells = res.rows;
+      },
+      error: (err) => {
+        this.cellFileLoading = false;
+        this.cellFileError = err?.error?.error || 'The file could not be read';
+        event.target.value = '';
+      },
+    });
+  }
+
+  ngOnDestroy() {
+    this.cellFileSub?.unsubscribe();
   }
 
   onStartAnalyzing() {

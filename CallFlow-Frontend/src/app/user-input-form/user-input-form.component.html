@@ -84,6 +84,25 @@
 
       <div class="form-group mb-4">
         <label class="form-label d-block mb-2">
+          Complaint File - Excel / CSV with a Cell Name column (optional)
+        </label>
+        <input
+          type="file"
+          class="form-control"
+          multiple
+          accept=".xlsx,.xls,.csv"
+          (change)="onCellFileSelected($event)">
+        <small class="text-muted" *ngIf="cellFileLoading">Reading cells...</small>
+        <small class="text-danger" *ngIf="cellFileError">{{ cellFileError }}</small>
+        <small class="text-muted" *ngIf="complaintCells">
+          {{ complaintCells.cells.length }} cell(s) will be added to the Trino cells:
+          {{ complaintCells.cells.slice(0, 10).join(', ') }}{{ complaintCells.cells.length > 10 ? ', ...' : '' }}
+          <span *ngIf="complaintCells.skipped">({{ complaintCells.skipped }} record(s) without a cell name ignored)</span>
+        </small>
+      </div>
+
+      <div class="form-group mb-4">
+        <label class="form-label d-block mb-2">
           PCAP Files (optional)
         </label>
         <input
@@ -100,7 +119,7 @@
       <div class="text-center">
         <p-button
           label="Start Analyzing"
-          [disabled]="isLoading"
+          [disabled]="isLoading || cellFileLoading"
           (onClick)="onStartAnalyzing()"
           styleClass="analyze-btn">
         </p-button>

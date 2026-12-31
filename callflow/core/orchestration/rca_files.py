@@ -26,8 +26,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 import threading
 import time
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -63,6 +65,8 @@ KPI_SYSTEMS = ("npp", "splunk", "viavi", "remedy")
 FILTER_SYSTEMS = ("smartcare", "scope")   # scope: NCI site scope file (NCI/service/rca_pipeline.py)
 THRESHOLD_SYSTEMS = ("threshold",)
 THRESHOLD_SYSTEM = "threshold"
+# Systems the export panel can leave out of the zip.
+EXPORT_SYSTEMS = ("smartcare", "npp", "splunk", "viavi", "remedy")
 
 _locks: Dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
@@ -311,14 +315,17 @@ def rca_status(base_output_dir, request_id: str) -> dict:
     return payload
 
 
-def list_ready_files(base_output_dir, request_id: str) -> dict:
+def list_ready_files(base_output_dir, request_id: str, systems=None) -> dict:
     """Return the {kpi, filter, threshold} shape the RCA HTML tool consumes,
-    including only READY files, with request-scoped download URLs (section 19)."""
+    including only READY files, with request-scoped download URLs (section 19).
+    ``systems``: keep only these of EXPORT_SYSTEMS (other files are always kept)."""
     manifest = _read_manifest_raw(base_output_dir, request_id)
     kpi, filt, threshold = [], [], []
     if manifest:
         for s, e in manifest.get("systems", {}).items():
             if e.get("file") != FILE_READY or not e.get("filename"):
+                continue
+            if systems is not None and s in EXPORT_SYSTEMS and s not in systems:
                 continue
             for fname in (e.get("filenames") or [e["filename"]]):
                 item = {
@@ -332,6 +339,27 @@ def list_ready_files(base_output_dir, request_id: str) -> dict:
                 else:
                     kpi.append(item)
     return {"request_id": request_id, "kpi": kpi, "filter": filt, "threshold": threshold}
+
+
+def zip_ready_files(base_output_dir, request_id: str, systems=None):
+    """All READY RCA files of the request in one zip (open file, positioned at 0),
+    in the folders kpi / filter / threshold = the RCA tool's three file inputs.
+    Raises FileNotFoundError when there is no data file to export."""
+    files = list_ready_files(base_output_dir, request_id, systems)
+    if not files["kpi"] and not files["filter"]:
+        raise FileNotFoundError(request_id)
+    buf = tempfile.TemporaryFile()
+    try:
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for folder in ("kpi", "filter", "threshold"):
+                for item in files[folder]:
+                    zf.write(resolve_file(base_output_dir, request_id, item["name"]),
+                             f"{folder}/{item['name']}")
+    except Exception:
+        buf.close()
+        raise
+    buf.seek(0)
+    return buf
 
 
 def resolve_file(base_output_dir, request_id: str, filename: str) -> Path:

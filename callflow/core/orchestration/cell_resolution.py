@@ -112,6 +112,23 @@ def resolve_cells(
     )
 
 
+def add_file_cells(resolution: CellResolution, file_cells) -> CellResolution:
+    """Join the cells of the uploaded complaint file to the resolved cells. With
+    file cells the request is resolved even when Trino returned none."""
+    file_cells = list(dict.fromkeys(file_cells or []))
+    if not file_cells:
+        return resolution
+    cells = list(dict.fromkeys([*resolution.cells, *file_cells]))
+    return CellResolution(
+        cells=cells,
+        source=f"{resolution.source}+file" if resolution.source else "file",
+        trino_found=resolution.trino_found,
+        smartcare_status=resolution.smartcare_status,
+        message=f"Resolved {len(cells)} cell(s): {len(resolution.cells)} from Trino, "
+                f"{len(file_cells)} in the complaint file.",
+    )
+
+
 def smartcare_cell_facts(smartcare_result, column: str = SMARTCARE_CELL_COLUMN):
     """Extract (available, has_column, cells) from a real Smartcare result dict.
 

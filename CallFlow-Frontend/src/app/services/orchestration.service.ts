@@ -17,8 +17,15 @@
 
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, timer } from 'rxjs';
-import { switchMap, takeWhile } from 'rxjs/operators';
+import { HttpErrorResponse } from '@angular/common/http';
+import { EMPTY, Observable, throwError, timer } from 'rxjs';
+import { catchError, exhaustMap, switchMap, takeWhile, tap } from 'rxjs/operators';
+
+/** Network drop / gateway timeout / server busy: worth retrying, the job keeps running. */
+export function isTransientHttpError(err: any): boolean {
+  const s = (err as HttpErrorResponse)?.status;
+  return s === 0 || s === 408 || s === 429 || s === 502 || s === 503 || s === 504;
+}
 
 export type JobStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
 // NOT_AVAILABLE: the system has no data source in this context (NCI mode).
@@ -147,6 +154,13 @@ export interface SubmitResponse {
   status: string;
 }
 
+/** Cells read by the backend from the complaint file (Excel / CSV). */
+export interface ComplaintCells {
+  cells: string[];
+  rows: { cell_name: string; msisdn: string }[];  // sent as complaint_cells in submit()
+  skipped: number;                                 // records without a usable cell name
+}
+
 @Injectable({ providedIn: 'root' })
 export class OrchestrationService {
   // Matches ApiService's base host.
@@ -157,6 +171,8 @@ export class OrchestrationService {
   /** NCI portal jobs (Summary opened from an NCI portal_url). Same job contract. */
   readonly nciJobsUrl = `${this.apiUrl}/callflow/NCI/portal/analysis`;
   private readonly POLL_MS = 1500;
+  /** Keep retrying a lost connection this long before giving up on the job. */
+  private readonly POLL_GIVE_UP_MS = 3 * 60 * 1000;
 
   constructor(private http: HttpClient) {}
 
@@ -174,11 +190,45 @@ export class OrchestrationService {
     return this.http.post<SubmitResponse>(`${this.base}/analysis`, payload, this.opts);
   }
 
-  /** Poll the job until it reaches a terminal state (DONE/FAILED). */
-  pollJob(requestId: string, jobsUrl: string = `${this.base}/analysis`): Observable<OrchestratedJob> {
+  /** POST /complaint-cells: cell names of the uploaded complaint file(s). */
+  extractComplaintCells(files: File[]): Observable<ComplaintCells> {
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f, f.name));
+    return this.http.post<ComplaintCells>(`${this.base}/complaint-cells`, form, { withCredentials: true });
+  }
+
+  /** GET /analysis/{id}/rca-export: zip of the request's RCA files. */
+  downloadRcaZip(requestId: string, systems?: string[]): Observable<Blob> {
+    const query = systems ? `?systems=${systems.join(',')}` : '';
+    return this.http.get(`${this.base}/analysis/${requestId}/rca-export${query}`,
+      { withCredentials: true, responseType: 'blob' });
+  }
+
+  /**
+   * Poll the job until it reaches a terminal state (DONE/FAILED).
+   * - exhaustMap: a slow response is never cancelled by the next tick.
+   * - A network drop or gateway error does not end tracking: polling goes on and
+   *   onConnection(false) / onConnection(true) report the lost / restored
+   *   connection. Only after POLL_GIVE_UP_MS of failures in a row (or any other
+   *   error, e.g. 404) does the observable error.
+   */
+  pollJob(requestId: string, jobsUrl: string = `${this.base}/analysis`,
+          onConnection?: (ok: boolean, err?: any) => void): Observable<OrchestratedJob> {
     const url = `${jobsUrl}/${requestId}`;
+    let failingSince: number | null = null;
     return timer(0, this.POLL_MS).pipe(
-      switchMap(() => this.http.get<OrchestratedJob>(url, { withCredentials: true })),
+      exhaustMap(() => this.http.get<OrchestratedJob>(url, { withCredentials: true }).pipe(
+        tap(() => {
+          if (failingSince !== null) { failingSince = null; onConnection?.(true); }
+        }),
+        catchError((err) => {
+          if (!isTransientHttpError(err)) return throwError(() => err);
+          if (failingSince === null) failingSince = Date.now();
+          if (Date.now() - failingSince >= this.POLL_GIVE_UP_MS) return throwError(() => err);
+          onConnection?.(false, err);
+          return EMPTY;  // skip this tick, try again on the next one
+        }),
+      )),
       takeWhile((job) => job.status === 'PENDING' || job.status === 'RUNNING', true)
     );
   }

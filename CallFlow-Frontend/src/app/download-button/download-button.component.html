@@ -2,14 +2,17 @@
 <ng-container *ngIf="canDownload">
 
   <!-- Trigger -->
-  <button class="dl-trigger" (click)="togglePanel()" [disabled]="panelState === 'running'">
+  <button class="dl-trigger" (click)="requestId ? downloadZip() : togglePanel()"
+    [disabled]="panelState === 'running' || downloading">
     <i class="pi pi-file-export"></i>
-    Export Data
+    {{ requestId ? 'Export RCA Files' : 'Export Data' }}
     <span class="dl-badge" *ngIf="panelState === 'running'">Running</span>
   </button>
 
+  <span class="text-danger ms-2" *ngIf="requestId && error">{{ error }}</span>
+
   <!-- Panel -->
-  <div class="dl-panel" *ngIf="showPanel">
+  <div class="dl-panel" *ngIf="showPanel && !requestId">
 
     <!-- IDLE: system checklist -->
     <ng-container *ngIf="panelState === 'idle'">
@@ -17,7 +20,8 @@
 
       <p class="dl-note">
         <i class="pi pi-info-circle"></i>
-        Smartcare runs first. NPP, Splunk, Viavi and Remedy then run in parallel.
+        Runs the analysis, then downloads its RCA tool files as one zip
+        (folders: kpi, filter, threshold).
       </p>
 
       <div class="dl-checklist">
@@ -100,8 +104,7 @@
         </span>
       </div>
 
-      <a *ngIf="zipUrl" [href]="'https://10.30.30.177' + zipUrl"
-         class="dl-link" download>
+      <a *ngIf="exportId" class="dl-link" style="cursor: pointer" (click)="downloadZip()">
         <i class="pi pi-download"></i> Download again
       </a>
       <button class="dl-reset" (click)="reset()">New export</button>

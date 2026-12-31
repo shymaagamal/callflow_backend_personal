@@ -28,8 +28,9 @@ from .views.trino_site_kpi import TrinoSiteKpiAPIView
 # from .views.root_cause import RootCauseAPIView
 from .views.orchestrated_analysis import (
     AnalysisOrchestratorAPIView, RCAStatusAPIView, RCAFilesAPIView,
-    RCAFileDownloadAPIView,
+    RCAFileDownloadAPIView, RCAExportAPIView,
 )
+from .views.complaint_cells import ComplaintCellsAPIView
 from .views.stcc_analysis import STCCAnalysisAPIView
 from .views.rca_run import RCARunAPIView, RCASiteRunAPIView, RCARunFindingsCSVView, RCARunDiagnosticsView
 from  .views.test_viavi_kpi import ViaviKpiAPIView
@@ -46,6 +47,8 @@ urlpatterns =[
     # are unchanged. request_id == job_id.
     path("smartcare" , SmartcareAPIView.as_view(), name="smartcare"),
     path("voice-kpi-eniq", SybaseQueryView.as_view(), name="voice-kpi-eniq"), 
+    # Input page: cell names of the uploaded complaint file (Excel / CSV)
+    path("complaint-cells", ComplaintCellsAPIView.as_view(), name="complaint-cells"),
     path("analysis", AnalysisOrchestratorAPIView.as_view(), name="orchestrated-analysis"),
     # RCA readiness / serving must be registered BEFORE the generic job-status
     # route so the multi-segment paths are matched first.
@@ -53,6 +56,8 @@ urlpatterns =[
          name="orchestrated-rca-status"),
     path("analysis/<str:request_id>/rca-files", RCAFilesAPIView.as_view(),
          name="orchestrated-rca-files"),
+    path("analysis/<str:request_id>/rca-export", RCAExportAPIView.as_view(),
+         name="orchestrated-rca-export"),
     path("analysis/<str:request_id>/file/<str:filename>", RCAFileDownloadAPIView.as_view(),
          name="orchestrated-rca-file"),
     path("analysis/<str:job_id>", AnalysisOrchestratorAPIView.as_view(),

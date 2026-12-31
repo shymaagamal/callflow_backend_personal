@@ -48,6 +48,7 @@ from ..orchestration import cell_resolution as cr
 from ..orchestration import dashboard_shaping as ds
 from ..orchestration.task_logging import TaskEventLogger
 from ..orchestration.task_logging import render_pipeline_summary
+from ..services import complaint_cells as cc_file
 
 logger = logging.getLogger(__name__)
 
@@ -114,10 +115,12 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
             "log_path": log_path, "ts": ts, "window": window,
             "msisdn_list": msisdn_list, "complain_type": complain_type,
             "imsi": imsi, "query_time_range": query_time_range,
+            # Cells read from the complaint file (POST complaint-cells); optional.
+            "complaint_cells": cc_file.clean_rows(request.data.get("complaint_cells")),
         }
 
     def run_job(self, job_id, request_logger, log_path, ts, window, msisdn_list,
-                complain_type, imsi, query_time_range):
+                complain_type, imsi, query_time_range, complaint_cells=None):
         request_id = job_id  # request_id IS the job id -> naturally isolated
         base = self._base()
         tlog = TaskEventLogger(request_id, request_logger, base)
@@ -146,6 +149,7 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
             "query_time_range": query_time_range,
             "request_logger": request_logger,
             "base_output_dir": base,
+            "complaint_cells": complaint_cells or [],
             # Trino task logs the final SQL through this sink (request-scoped).
             "_trino_sql_sink": lambda sql: tlog.query("TRINO", "trino_cells", sql),
             # Fallback coordination (does NOT add a DAG edge):
@@ -498,6 +502,18 @@ class AnalysisOrchestratorAPIView(JobBackedAPIView):
             write_file_safe("trino", self._extract_df_csv("trino", "cells"),
                             ctx.get(TRINO_FRAME_KEY), ctx)
             resolution = cr.resolve_cells(trino_cells)
+
+            # Cells of the uploaded complaint file join the Trino cells: every
+            # cell-based system (NPP, Viavi, Remedy) and the RCA tool use both.
+            file_rows = ctx.get("complaint_cells") or []
+            if file_rows:
+                resolution = cr.add_file_cells(resolution, cc_file.cell_names(file_rows))
+                try:
+                    cc_file.add_to_request(ctx, ctx.get(TRINO_FRAME_KEY), file_rows)
+                except Exception as e:  # a counting failure must never lose the cells
+                    tlog.event("TRINO", "complaint_cell_counts", "ERROR", error=str(e))
+                write_file_safe("scope", lambda *_: (
+                    "complaint_cells.csv", cc_file.rca_filter_csv(file_rows)), None, ctx)
 
             if not resolution.resolved:
                 # Trino empty -> wait for the concurrently-running Smartcare task,
@@ -862,6 +878,20 @@ class RCAFilesAPIView(BaseCallFlowAPIView):
             return Response({"error": "request_id is required"},
                             status=http_status.HTTP_400_BAD_REQUEST)
         return Response(rf.list_ready_files(_rca_base(request_id), request_id))
+
+
+class RCAExportAPIView(BaseCallFlowAPIView):
+    """GET /callflow/api/analysis/<request_id>/rca-export[?systems=npp,viavi]
+    One zip with this request's RCA files (kpi/, filter/, threshold/ = the RCA tool's inputs)."""
+
+    def get(self, request, request_id=None):
+        systems = [s for s in request.query_params.get("systems", "").lower().split(",") if s]
+        try:
+            buf = rf.zip_ready_files(_rca_base(request_id), request_id, systems or None)
+        except (ValueError, FileNotFoundError):
+            raise Http404("no RCA files for this request")
+        return FileResponse(buf, as_attachment=True, filename=f"rca_files_{request_id}.zip",
+                            content_type="application/zip")
 
 
 class RCAFileDownloadAPIView(BaseCallFlowAPIView):

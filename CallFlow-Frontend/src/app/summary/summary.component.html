@@ -56,9 +56,14 @@
               <span *ngIf="processing">Analysis in progress…</span>
               <span *ngIf="!processing && overallStatus === 'COMPLETED'">✓ Analysis complete</span>
               <span *ngIf="!processing && overallStatus === 'PARTIAL_SUCCESS'">⚠ Analysis complete (partial results)</span>
-              <span *ngIf="!processing && overallStatus === 'FAILED'">✗ Analysis failed</span>
+              <span *ngIf="!processing && overallStatus === 'FAILED' && !connectionLost">✗ Analysis failed</span>
+              <span *ngIf="!processing && connectionLost">⚠ Connection to the server lost</span>
             </h6>
           </div>
+          <div *ngIf="connectionWarning" class="alert alert-warning py-2 small mb-2">
+            <span class="spinner-border spinner-border-sm me-2" role="status"></span>{{ connectionWarning }}
+          </div>
+          <div *ngIf="connectionLost && pollError" class="alert alert-warning py-2 small mb-2">{{ pollError }}</div>
 
           <div class="system-status-grid">
             <div class="system-status-row d-flex align-items-center gap-2 mb-1" *ngFor="let row of visibleSystemRows">
@@ -89,6 +94,7 @@
             <button class="btn btn-danger btn-sm" [disabled]="!rcaReady" (click)="onRootCauseClick()">
               Open RCA
             </button>
+            <app-download-button *ngIf="rcaReady && !nciMode" [requestId]="request_id"></app-download-button>
           </div>
         </div>
 

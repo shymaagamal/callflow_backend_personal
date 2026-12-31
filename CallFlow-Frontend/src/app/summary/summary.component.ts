@@ -5,7 +5,7 @@ import { JobStatus } from '../services/job-polling.service';
 import { Subscription } from 'rxjs';
 import {
   OrchestrationService, OrchestratedJob, SystemStatus, RcaReadiness, DashboardValues,
-  SummaryCards, SummaryCard, VoiceDetails, FiveGDetails,
+  SummaryCards, SummaryCard, VoiceDetails, FiveGDetails, isTransientHttpError,
 } from '../services/orchestration.service';
 
 // notAvailable: the card's data source does not exist in this context (NCI mode).
@@ -196,6 +196,10 @@ export class SummaryComponent implements OnInit, OnDestroy {
   readonly VOICE_TABLE_MAX_ROWS = 50;
   // Poll / job error shown by the chart panels (never swallowed).
   pollError: string | null = null;
+  /** Set while the server can't be reached; polling keeps retrying meanwhile. */
+  connectionWarning: string | null = null;
+  /** Tracking stopped because the server stayed unreachable (the job may still run). */
+  connectionLost = false;
   // Last applied payload signatures: charts are only rebuilt when THEIR data
   // changed, not on every 1.5 s poll (stops destroy/re-create flicker).
   private abnormalRawSig = '';
@@ -439,12 +443,24 @@ export class SummaryComponent implements OnInit, OnDestroy {
     this.jobSub?.unsubscribe();
     this.resetChartState();
 
-    this.jobSub = this.orchestration.pollJob(requestId, jobsUrl).subscribe({
+    this.connectionWarning = null;
+    this.connectionLost = false;
+    const onConnection = (ok: boolean, err?: any) => {
+      if (!ok) console.warn(`[ANALYSIS] request_id=${requestId} server not reachable, retrying`, err);
+      this.connectionWarning = ok ? null
+        : 'Connection to the server lost — retrying… The analysis keeps running on the server.';
+    };
+    this.jobSub = this.orchestration.pollJob(requestId, jobsUrl, onConnection).subscribe({
       next: (job) => this.applyJob(job),
       error: (err) => {
         console.error(`[ANALYSIS] request_id=${requestId} polling failed`, err);
+        this.connectionWarning = null;
+        this.connectionLost = isTransientHttpError(err);
         this.pollError = err?.status === 404
           ? 'The analysis result was not found or has expired.'
+          : this.connectionLost
+            ? 'Lost connection to the server for several minutes, so tracking stopped. '
+              + 'The analysis may still be running: reload the page to reconnect.'
           : `Could not load the analysis results (${err?.status || 'network error'}${err?.error?.error ? ': ' + err.error.error : ''}).`;
         if (this.nciMode) {
           this.failNciSystems(err?.status === 404

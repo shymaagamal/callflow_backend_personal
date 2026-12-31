@@ -21,7 +21,7 @@ export class RootcauseComponent implements OnInit, AfterViewInit, OnChanges {
 
   ngOnInit() {
     this.rcaUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
-      'assets/external/rca_tool_V48.html'
+      'assets/external/rca_tool_V51.html'
     );
   }
 

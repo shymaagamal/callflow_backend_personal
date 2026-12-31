@@ -1,8 +1,8 @@
 // src/app/download-button/download-button.component.ts
 import { Component, Input, OnDestroy } from '@angular/core';
-import { ApiService } from '../services/api.service';
-import { JobStatus } from '../services/job-polling.service';
+import { OrchestratedJob, OrchestrationService } from '../services/orchestration.service';
 import { Subscription } from 'rxjs';
+import { switchMap, tap } from 'rxjs/operators';
 
 const DOWNLOAD_GROUP = 'callflow_download_files';
 
@@ -28,6 +28,8 @@ export class DownloadButtonComponent implements OnDestroy {
    * (comma-separated) -- we split it before sending.
    */
   @Input() formData: any = {};
+  /** Set on the summary page: export the files of this finished analysis, no new run. */
+  @Input() requestId: string | null = null;
 
   canDownload = false;
   showPanel = false;
@@ -36,7 +38,8 @@ export class DownloadButtonComponent implements OnDestroy {
   currentStep = '';
   overallProgress = 0;
   error: string | null = null;
-  zipUrl: string | null = null;
+  exportId: string | null = null;   // analysis whose files are exported
+  downloading = false;
   sizeKb = 0;
   failedSystems: string[] = [];
 
@@ -49,9 +52,10 @@ export class DownloadButtonComponent implements OnDestroy {
   ];
 
   private sub: Subscription | null = null;
+  private zipSub: Subscription | null = null;
   authService: any;
 
-  constructor(private apiService: ApiService) {
+  constructor(private orchestration: OrchestrationService) {
     this.canDownload = this.checkGroupAccess();
   }
 
@@ -105,19 +109,23 @@ export class DownloadButtonComponent implements OnDestroy {
       end_date:      formatDate(this.formData.end_date),
       Complain_Type: this.formData.Complain_Type,
       msisdn_list:   msisdnArray,
-      systems:       this.selectedKeys,
+      complaint_cells: this.formData.complaint_cells || [],
     };
 
     // Reset system states
     this.systems.forEach(s => s.status = s.checked ? 'running' : 'idle');
     this.panelState = 'running';
-    this.currentStep = 'Fetching Smartcare data first...';
+    this.currentStep = 'Collecting data...';
     this.overallProgress = 0;
     this.error = null;
-    this.zipUrl = null;
+    this.exportId = null;
     this.failedSystems = [];
-    this.sub = this.apiService.requestExportJob(payload).subscribe({
-      next: (job: JobStatus) => this.onJobUpdate(job),
+    // Same analysis as "Start Analyzing": it generates the RCA tool's files.
+    this.sub = this.orchestration.submit(payload).pipe(
+      tap((res) => this.exportId = res.job_id),
+      switchMap((res) => this.orchestration.pollJob(res.job_id)),
+    ).subscribe({
+      next: (job) => this.onJobUpdate(job),
       error: (err) => {
         this.panelState = 'failed';
         this.error = err?.error?.error || err?.message || 'Request failed.';
@@ -126,34 +134,23 @@ export class DownloadButtonComponent implements OnDestroy {
     });
   }
 
-  private onJobUpdate(job: JobStatus) {
+  private onJobUpdate(job: OrchestratedJob) {
     this.overallProgress = job.progress_percent || 0;
-    this.currentStep = job.step || '';
 
-    // Update per-system status from the step text
-    // Backend step text looks like "Completed: smartcare, npp"
-    if (job.step?.toLowerCase().startsWith('completed:')) {
-      const donePart = job.step.replace(/completed:/i, '').trim();
-      const doneSystems = donePart.split(',').map(s => s.trim().toLowerCase());
-      this.systems.forEach(s => {
-        if (doneSystems.includes(s.key)) s.status = 'done';
-      });
-    }
+    // Same per-system status the summary page shows. PARTIAL: data (and its
+    // file) is there, only the analysis is missing.
+    const statuses = job.result?.systems || job.systems || {};
+    this.systems.forEach(s => {
+      if (!s.checked) return;
+      const st = statuses[s.key];
+      if (st === 'COMPLETED' || st === 'PARTIAL') s.status = 'done';
+      else if (st === 'FAILED') s.status = 'failed';
+    });
 
     if (job.status === 'DONE') {
-      this.panelState = 'done';
-      this.zipUrl = job.result?.zip_url || null;
-      this.sizeKb = job.result?.size_kb || 0;
-      this.failedSystems = job.result?.failed || [];
-
-      const doneSystems: string[] = job.result?.systems_done || [];
-      this.systems.forEach(s => {
-        if (doneSystems.includes(s.key)) s.status = 'done';
-        else if (s.status === 'running') s.status = 'failed';
-      });
-
-      if (this.zipUrl) this.triggerBrowserDownload(this.zipUrl);
-
+      this.failedSystems = this.systems.filter(s => s.status === 'failed').map(s => s.label);
+      this.currentStep = 'Preparing the zip file...';
+      this.downloadZip();
     } else if (job.status === 'FAILED') {
       this.panelState = 'failed';
       this.error = job.error || 'Export failed.';
@@ -161,16 +158,39 @@ export class DownloadButtonComponent implements OnDestroy {
     }
   }
 
-  private triggerBrowserDownload(relativeUrl: string) {
-    const url = relativeUrl.startsWith('http')
-      ? relativeUrl
-      : `https://10.30.30.177${relativeUrl}`;
+  /** Download the RCA files (zip) of the finished analysis. */
+  downloadZip() {
+    const id = this.requestId || this.exportId;
+    if (!id || this.downloading) return;
+    this.downloading = true;
+    this.error = null;
+    const systems = this.requestId ? undefined : this.selectedKeys;
+    this.zipSub = this.orchestration.downloadRcaZip(id, systems).subscribe({
+      next: (blob) => {
+        this.downloading = false;
+        this.sizeKb = Math.ceil(blob.size / 1024);
+        this.panelState = 'done';
+        this.saveBlob(blob, `rca_files_${id}.zip`);
+      },
+      error: (err) => {
+        this.downloading = false;
+        this.panelState = 'failed';
+        this.error = err?.status === 404
+          ? 'No RCA files were generated for this request.'
+          : 'The files could not be downloaded.';
+      },
+    });
+  }
+
+  private saveBlob(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = '';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   reset() {
@@ -178,12 +198,15 @@ export class DownloadButtonComponent implements OnDestroy {
     this.currentStep = '';
     this.overallProgress = 0;
     this.error = null;
-    this.zipUrl = null;
+    this.exportId = null;
+    this.downloading = false;
     this.failedSystems = [];
     this.systems.forEach(s => s.status = 'idle');
     this.sub?.unsubscribe();
     this.sub = null;
+    this.zipSub?.unsubscribe();
+    this.zipSub = null;
   }
 
-  ngOnDestroy() { this.sub?.unsubscribe(); }
+  ngOnDestroy() { this.sub?.unsubscribe(); this.zipSub?.unsubscribe(); }
 }
